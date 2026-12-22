@@ -1,0 +1,35 @@
+# Media, models and run outputs never go into Git: dataset licences forbid
+# redistribution, and large binaries belong in DVC.
+/data/*
+!/data/README.md
+/models/
+/runs/
+/wandb/
+*.ckpt
+*.onnx
+*.pt
+*.pth
+*.safetensors
+
+# Secrets
+.env
+.env.*
+*.pem
+
+# Python
+.venv/
+__pycache__/
+*.egg-info/
+.coverage
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+dist/
+htmlcov/
+
+# Editors and OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+*:Zone.Identifier

@@ -1,0 +1,20 @@
+# Local hooks use the versions pinned in uv.lock, so they always match CI.
+repos:
+  - repo: local
+    hooks:
+      - id: ruff-check
+        name: ruff check
+        entry: uv run --no-sync ruff check --fix
+        language: system
+        types_or: [python, pyi]
+      - id: ruff-format
+        name: ruff format
+        entry: uv run --no-sync ruff format
+        language: system
+        types_or: [python, pyi]
+      - id: block-media-and-weights
+        name: block media and model files
+        entry: Media and model files must not be committed
+        language: fail
+        files: '\.(mp4|avi|mov|mkv|wav|flac|mp3|m4a|jpe?g|webp|pt|pth|ckpt|onnx|safetensors)$'
+        exclude: '^(docs|tests/fixtures)/'

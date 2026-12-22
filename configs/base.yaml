@@ -1,0 +1,14 @@
+# Settings shared by every stage. Unknown keys are rejected, so typos fail early.
+project_name: multimodal-deepfake-detection
+seed: 42
+
+paths:
+  # Relative paths start from the project root.
+  # Set MDD_DATA_DIR to keep the data somewhere else without editing this file.
+  data_dir: data
+  runs_dir: runs
+  models_dir: models
+
+logging:
+  level: INFO
+  json_file: true

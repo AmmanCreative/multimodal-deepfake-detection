@@ -1,15 +1,25 @@
 """Command-line entry point: ``mdd <command>``."""
 
 import argparse
+import logging
+import os
 import sys
 from collections.abc import Sequence
 from pathlib import Path
+from typing import Any
 
 from mdd import __version__
+from mdd.data.generators import load_catalogue
+from mdd.data.ingest import tiny_genimage
+from mdd.data.ingest.report import summarise, write_report
+from mdd.data.registry import load_registry
+from mdd.data.schema import write_manifest
 from mdd.errors import MDDError
 from mdd.utils.config import DEFAULT_CONFIG, AppConfig, load_config
 from mdd.utils.environment import Status, run_checks
 from mdd.utils.logging import setup_logging
+
+INGESTERS = {tiny_genimage.DATASET_ID: tiny_genimage}
 
 
 def _doctor(config: AppConfig) -> int:
@@ -25,12 +35,77 @@ def _doctor(config: AppConfig) -> int:
     return 0
 
 
+def _registry() -> int:
+    registry = load_registry()
+    print(f"{'Dataset':<18} {'Status':<14} {'Commercial':<11} Licence")
+    for entry in registry.datasets:
+        print(f"{entry.id:<18} {entry.status.value:<14} {entry.commercial_use:<11} {entry.licence}")
+    return 0
+
+
+def _print_summary(summary: dict[str, Any]) -> None:
+    print(
+        f"\nRows read: {summary['rows_read']}   records: {summary['records']}   "
+        f"rejected: {summary['rejected']}   decode failures: {summary['decode_failures']}"
+    )
+    print(f"By split and label: {summary['by_split_and_label']}")
+    print(f"By generator: {summary['by_generator']}")
+    if summary["empty_generator_classes"]:
+        print(f"Generator classes with no samples: {summary['empty_generator_classes']}")
+    for label, stats in summary["per_label"].items():
+        print(f"{label}: formats {stats['formats']}, JPEG quality {stats['jpeg_quality']}")
+
+
+def _ingest(config: AppConfig, args: argparse.Namespace, logger: logging.Logger) -> int:
+    module = INGESTERS[args.dataset]
+    entry = load_registry().require_available(args.dataset)
+    logger.info("terms of use", extra={"dataset": entry.id, "licence": entry.licence})
+
+    data_root = config.paths.data_dir
+    suffix = ".smoke" if args.limit_per_shard else ""
+    output = data_root / "processed" / "manifests" / f"{args.dataset}{suffix}.parquet"
+    if output.exists() and not args.force:
+        print(f"error: {output} exists; add --force to replace it", file=sys.stderr)
+        return 2
+
+    result = module.ingest(
+        dataset_dir=data_root / "raw" / args.dataset,
+        data_root=data_root,
+        catalogue=load_catalogue(),
+        workers=args.workers,
+        limit_per_shard=args.limit_per_shard,
+    )
+    written = write_manifest(result.records, output)
+    summary = summarise(result)
+    write_report(summary, output.with_suffix(".report.json"))
+    logger.info("manifest written", extra={"path": str(output), "records": written})
+    _print_summary(summary)
+    print(f"\nManifest: {output}\nReport:   {output.with_suffix('.report.json')}")
+    return 0
+
+
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="mdd", description="Multimodal deepfake detection")
     parser.add_argument("--version", action="version", version=__version__)
     parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG, help="YAML config file")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("doctor", help="check that this machine can run the project")
+    commands.add_parser("registry", help="list datasets, their access status and terms")
+
+    ingest = commands.add_parser("ingest", help="build the manifest for a downloaded dataset")
+    ingest.add_argument("dataset", choices=sorted(INGESTERS))
+    ingest.add_argument(
+        "--workers",
+        type=int,
+        default=max(1, min(4, (os.cpu_count() or 2) - 1)),
+        help="parallel processes (default: up to 4)",
+    )
+    ingest.add_argument(
+        "--limit-per-shard",
+        type=int,
+        help="read only this many rows per shard, for a quick test run",
+    )
+    ingest.add_argument("--force", action="store_true", help="replace an existing manifest")
     return parser
 
 
@@ -41,7 +116,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         log_file = config.paths.runs_dir / "mdd.jsonl" if config.logging.json_file else None
         logger = setup_logging(config.logging.level, log_file)
         logger.info("command started", extra={"command": args.command, "seed": config.seed})
-        # "doctor" is the only command so far; later phases add more here.
+        if args.command == "registry":
+            return _registry()
+        if args.command == "ingest":
+            return _ingest(config, args, logger)
         return _doctor(config)
     except MDDError as exc:
         print(f"error: {exc}", file=sys.stderr)

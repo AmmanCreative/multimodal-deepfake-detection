@@ -1,0 +1,92 @@
+# Every dataset the project may use, with its terms of use.
+# Ingestion refuses any dataset whose status is not "available".
+# Update "status" yourself when a request is sent, approved or refused.
+#
+# commercial_use: "yes", "no" or "unknown". "unknown" means the terms have not
+# been read in full yet; treat it as "no" until they have.
+
+datasets:
+  - id: tiny_genimage
+    name: Tiny GenImage
+    modality: image
+    source_url: https://huggingface.co/datasets/TheKernel01/Tiny-GenImage
+    upstream: GenImage (Zhu et al., NeurIPS 2023), https://github.com/GenImage-Dataset/GenImage
+    licence: CC BY-NC-SA 4.0 (as stated on the Hugging Face dataset card)
+    commercial_use: "no"
+    redistribution: no media in this repository
+    access_method: open
+    status: available
+    role: train and test (image, fully synthetic)
+    notes: >-
+      Community subset of GenImage, not an official release by its authors.
+      The upstream GenImage licence file has not been reviewed yet.
+
+  - id: faceforensics_pp
+    name: FaceForensics++
+    modality: video
+    source_url: https://github.com/ondyari/faceforensics
+    licence: FaceForensics Terms of Use (Technical University of Munich)
+    commercial_use: "no"
+    redistribution: not allowed
+    access_method: form
+    status: requested
+    role: train and test (face manipulation)
+    notes: Terms limit use to non-commercial research and education.
+
+  - id: celeb_df_v2
+    name: Celeb-DF (v2)
+    modality: video
+    source_url: https://github.com/yuezunli/celeb-deepfakeforensics
+    licence: Terms to Use Celeb-DF
+    commercial_use: unknown
+    redistribution: not allowed
+    access_method: form
+    status: requested
+    role: cross-dataset test only
+    notes: Use the official list of 518 test videos.
+
+  - id: asvspoof2019_la
+    name: ASVspoof 2019 Logical Access
+    modality: audio
+    source_url: https://datashare.ed.ac.uk/handle/10283/3336
+    licence: Open Data Commons Attribution License 1.0
+    commercial_use: "yes"
+    redistribution: allowed with attribution, but not stored here
+    access_method: open
+    status: not_requested
+    role: train and test (audio)
+
+  - id: in_the_wild
+    name: In-the-Wild audio deepfakes
+    modality: audio
+    source_url: https://huggingface.co/datasets/mueller91/In-The-Wild
+    licence: CC BY-SA 4.0 on Hugging Face; Apache 2.0 on Fraunhofer AISEC's page
+    commercial_use: unknown
+    redistribution: no media in this repository
+    access_method: open
+    status: not_requested
+    role: cross-dataset test only (audio)
+    notes: The two official sources state different licences.
+
+  - id: fakeavceleb
+    name: FakeAVCeleb
+    modality: video
+    source_url: https://github.com/DASH-Lab/FakeAVCeleb
+    licence: FakeAVCeleb terms of use (Sungkyunkwan University)
+    commercial_use: "no"
+    redistribution: not allowed
+    access_method: form
+    status: not_requested
+    role: audio-video fusion (optional)
+    notes: Terms limit use to non-commercial research and education.
+
+  - id: dfdc_preview
+    name: DFDC Preview
+    modality: video
+    source_url: https://ai.meta.com/datasets/dfdc/
+    licence: DFDC terms of use (not yet reviewed)
+    commercial_use: unknown
+    redistribution: not allowed
+    access_method: aws
+    status: not_requested
+    role: cross-dataset test only (optional)

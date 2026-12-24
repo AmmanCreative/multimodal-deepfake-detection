@@ -1,0 +1,14 @@
+# Known generators, grouped into families.
+# Unseen-generator tests hold out whole families, because closely related
+# generators (such as SD 1.4 and SD 1.5) share most of their artefacts.
+# Names are matched without regard to case, spaces, dots, dashes or underscores.
+
+generators:
+  ADM:        {family: pixel_diffusion, architecture: "Ablated Diffusion Model (Dhariwal & Nichol)"}
+  GLIDE:      {family: pixel_diffusion, architecture: "GLIDE (OpenAI), pixel-space diffusion"}
+  BigGAN:     {family: gan,             architecture: "BigGAN, class-conditional GAN"}
+  SD14:       {family: latent_diffusion, architecture: "Stable Diffusion v1.4"}
+  SD15:       {family: latent_diffusion, architecture: "Stable Diffusion v1.5"}
+  Wukong:     {family: latent_diffusion, architecture: "Wukong, latent diffusion with Chinese prompts"}
+  VQDM:       {family: vq_diffusion,    architecture: "Vector-quantised diffusion"}
+  Midjourney: {family: proprietary,     architecture: "Midjourney; architecture not public"}

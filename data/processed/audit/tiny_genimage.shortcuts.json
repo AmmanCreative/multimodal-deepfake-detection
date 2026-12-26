@@ -1,6 +1,6 @@
 {
   "seed": 42,
-  "note": "Classifiers see file properties only, never pixels. AUC near 0.5 means no shortcut; near 1.0 means the label can be read from the file alone. 'aligned' gives every fake one earlier JPEG pass at a real-like quality.",
+  "note": "Classifiers see file properties only, never pixels. AUC near 0.5 means no shortcut; near 1.0 means the label can be read from the file alone. 'aligned' gives every fake one earlier JPEG pass at a real-like quality; 'resizeN' scales the shorter side to N pixels before cropping.",
   "raw_files": {
     "train_samples": 23794,
     "features": [
@@ -79,7 +79,8 @@
       "SD15": 0.5621,
       "VQDM": 0.5828,
       "Wukong": 0.5128
-    }
+    },
+    "resize_shorter_side": null
   },
   "after_preprocessing_aligned": {
     "train_samples": 2000,
@@ -104,11 +105,65 @@
       "SD15": 0.5577,
       "VQDM": 0.5832,
       "Wukong": 0.5156
-    }
+    },
+    "resize_shorter_side": null
+  },
+  "after_preprocessing_aligned_resize256": {
+    "train_samples": 2000,
+    "features": [
+      "log_file_size",
+      "jpeg_quality"
+    ],
+    "test": {
+      "samples": 2000,
+      "auc": 0.6056,
+      "accuracy": 0.5625,
+      "single_feature_separability": {
+        "log_file_size": 0.6206,
+        "jpeg_quality": 0.5025
+      }
+    },
+    "per_generator_file_size_separability": {
+      "ADM": 0.6801,
+      "BigGAN": 0.7823,
+      "GLIDE": 0.8208,
+      "Midjourney": 0.6159,
+      "SD15": 0.5062,
+      "VQDM": 0.5758,
+      "Wukong": 0.5968
+    },
+    "resize_shorter_side": 256
+  },
+  "after_preprocessing_aligned_resize320": {
+    "train_samples": 2000,
+    "features": [
+      "log_file_size",
+      "jpeg_quality"
+    ],
+    "test": {
+      "samples": 2000,
+      "auc": 0.6336,
+      "accuracy": 0.59,
+      "single_feature_separability": {
+        "log_file_size": 0.6482,
+        "jpeg_quality": 0.5025
+      }
+    },
+    "per_generator_file_size_separability": {
+      "ADM": 0.7259,
+      "BigGAN": 0.8193,
+      "GLIDE": 0.8471,
+      "Midjourney": 0.6133,
+      "SD15": 0.5015,
+      "VQDM": 0.6256,
+      "Wukong": 0.5695
+    },
+    "resize_shorter_side": 320
   },
   "preprocess": {
     "crop_size": 224,
     "align_fake_compression": true,
+    "resize_shorter_side": null,
     "jpeg_quality_min": 65,
     "jpeg_quality_max": 95
   }

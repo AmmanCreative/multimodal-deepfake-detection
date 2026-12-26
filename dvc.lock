@@ -162,24 +162,28 @@ stages:
       size: 3131
     - path: src/mdd/preprocessing/image.py
       hash: md5
-      md5: 7636469558d93a2913778c0f48301bf2
-      size: 4769
+      md5: 2bed74860b35a96b6fea7be0be307233
+      size: 5482
     params:
       configs/base.yaml:
         seed: 42
       configs/data.yaml:
         audit:
           processed_samples_per_split: 2000
+          resize_candidates:
+          - 256
+          - 320
         preprocess:
           crop_size: 224
           align_fake_compression: true
+          resize_shorter_side:
           jpeg_quality_min: 65
           jpeg_quality_max: 95
     outs:
     - path: data/processed/audit/tiny_genimage.shortcuts.json
       hash: md5
-      md5: 3e32ef079273759534548fa990701a91
-      size: 2722
+      md5: cac446b3de22d50c7021292ccea3d30e
+      size: 4072
   materialise_tiny_genimage:
     cmd: uv run --no-sync mdd materialise tiny_genimage
     deps:
@@ -202,8 +206,8 @@ stages:
       size: 4929
     - path: src/mdd/preprocessing/image.py
       hash: md5
-      md5: 7636469558d93a2913778c0f48301bf2
-      size: 4769
+      md5: 2bed74860b35a96b6fea7be0be307233
+      size: 5482
     params:
       configs/base.yaml:
         seed: 42

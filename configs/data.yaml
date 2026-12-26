@@ -23,8 +23,13 @@ preprocess:
   # one JPEG pass at a quality drawn from the real training images, so both
   # labels are compressed twice in the end. This defines the "aligned" benchmark.
   align_fake_compression: true
+  # Resize so the shorter side has this many pixels before cropping. null keeps
+  # native resolution (ablation A). Training configs can override it (ablation B).
+  resize_shorter_side: null
   jpeg_quality_min: 65             # every image, real or fake, is re-encoded at a
   jpeg_quality_max: 95             # random quality in this range
 
 audit:
   processed_samples_per_split: 2000
+  # Also audit aligned preprocessing at these resize values, to choose one.
+  resize_candidates: [256, 320]

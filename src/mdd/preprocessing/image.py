@@ -6,10 +6,11 @@ image therefore goes through the same steps:
 
 1. Apply any EXIF rotation, then convert to RGB. Transparency is flattened
    onto mid-grey, and greyscale is copied into three channels.
-2. Crop to a fixed square. Images that are big enough are cropped, never
-   resized, because resizing blurs the traces we want to detect. Smaller
-   images are enlarged first; in Tiny GenImage only BigGAN (128x128) is, which
-   Phase 4 must check as a possible shortcut.
+2. Optionally resize so the shorter side has a fixed length
+   (``resize_shorter_side``), then crop a fixed square. Without resizing, a crop
+   keeps each image's native zoom level, which differs by generator; with it,
+   every crop shows a similar share of its image, at the cost of the
+   resampling blurring fine traces. Images smaller than the crop are enlarged.
 3. Re-encode as JPEG at a random quality, the same range for both labels.
 
 Real images were already JPEG-compressed once, so they end up compressed twice
@@ -55,6 +56,19 @@ def to_rgb(image: Image.Image) -> Image.Image:
         background = Image.new("RGBA", rgba.size, (*_FILL, 255))
         return Image.alpha_composite(background, rgba).convert("RGB")
     return image.convert("RGB")
+
+
+def resize_shorter(image: Image.Image, length: int) -> Image.Image:
+    """Scale so the shorter side is ``length`` pixels, keeping the aspect ratio.
+
+    Lanczos filtering avoids aliasing when shrinking; enlarging uses the same filter.
+    """
+    width, height = image.size
+    scale = length / min(width, height)
+    if scale == 1:
+        return image
+    new_size = (max(length, round(width * scale)), max(length, round(height * scale)))
+    return image.resize(new_size, Image.Resampling.LANCZOS)
 
 
 def square_crop(image: Image.Image, size: int, rng: np.random.Generator | None) -> Image.Image:
@@ -111,6 +125,8 @@ def preprocess(
     """Apply the shared pipeline. ``train`` picks a random crop instead of the centre."""
     with Image.open(io.BytesIO(data)) as image:
         rgb = to_rgb(image)
+    if settings.resize_shorter_side is not None:
+        rgb = resize_shorter(rgb, settings.resize_shorter_side)
     cropped = square_crop(rgb, settings.crop_size, rng if train else None)
     quality = int(rng.integers(settings.jpeg_quality_min, settings.jpeg_quality_max + 1))
     decoded, jpeg = jpeg_roundtrip(cropped, quality)

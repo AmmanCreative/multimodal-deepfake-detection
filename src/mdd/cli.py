@@ -141,16 +141,18 @@ def _run_stage(config: AppConfig, args: argparse.Namespace) -> int:
         return 0
 
     report = run_shortcut_audit(paths, settings, config.seed)
-    for stage in ("raw_files", "after_preprocessing", "after_preprocessing_aligned"):
+    variants = [key for key in report if key.startswith("after_preprocessing")]
+    for stage in ("raw_files", *variants):
         for name in ("val", "test"):
             result = report[stage].get(name)
             if result:
-                print(f"{stage:<28} {name:<5} AUC {result['auc']}  accuracy {result['accuracy']}")
-    for stage in ("after_preprocessing", "after_preprocessing_aligned"):
-        per_generator = report[stage]["per_generator_file_size_separability"]
-        print(f"\nFile-size separability per generator ({stage}):")
-        for generator, value in per_generator.items():
-            print(f"  {generator:<12} {value}")
+                print(f"{stage:<38} {name:<5} AUC {result['auc']}  accuracy {result['accuracy']}")
+    generators = list(report[variants[0]]["per_generator_file_size_separability"])
+    print("\nFile-size separability per generator:")
+    print(f"  {'variant':<38}" + "".join(f"{g[:10]:>11}" for g in generators))
+    for stage in variants:
+        values = report[stage]["per_generator_file_size_separability"]
+        print(f"  {stage:<38}" + "".join(f"{values[g]:>11}" for g in generators))
     print(f"\nReport: {paths.audit}")
     return 0
 

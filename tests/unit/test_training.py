@@ -17,7 +17,7 @@ from mdd.data.pipeline import (  # noqa: E402
 from mdd.data.settings import DataSettings  # noqa: E402
 from mdd.evaluation.evaluate import evaluate_run  # noqa: E402
 from mdd.models.image import build_image_model  # noqa: E402
-from mdd.training.config import TrainConfig  # noqa: E402
+from mdd.training.config import PreprocessOverrides, TrainConfig  # noqa: E402
 from mdd.training.data import ImageDataset  # noqa: E402
 from mdd.training.loop import warmup_cosine  # noqa: E402
 from mdd.training.run import load_index, train_run  # noqa: E402
@@ -102,6 +102,29 @@ def test_train_evaluate_and_resume(prepared: StagePaths, tmp_path: Path) -> None
     changed = CONFIG.model_copy(update={"name": "other"})
     with pytest.raises(StageError, match="differs"):
         train_run(changed, SETTINGS, prepared, tmp_path / "runs", 0, tmp_path, resume=run_dir)
+
+
+def test_preprocessing_override_is_used_and_recorded(prepared: StagePaths, tmp_path: Path) -> None:
+    import json
+
+    resized = CONFIG.model_copy(
+        update={
+            "preprocess": PreprocessOverrides(resize_shorter_side=48),
+            "optimisation": CONFIG.optimisation.model_copy(update={"epochs": 1}),
+        }
+    )
+    run_dir = train_run(resized, SETTINGS, prepared, tmp_path / "runs", 0, tmp_path)
+    saved = json.loads((run_dir / "config.json").read_text())
+    assert saved["preprocess"]["resize_shorter_side"] == 48
+    assert saved["preprocess"]["crop_size"] == 32  # everything else from the data settings
+    assert evaluate_run(run_dir, prepared)["preprocess"]["resize_shorter_side"] == 48
+
+
+def test_alignment_cannot_be_overridden_per_run() -> None:
+    from pydantic import ValidationError
+
+    with pytest.raises(ValidationError):
+        PreprocessOverrides.model_validate({"align_fake_compression": False})
 
 
 def test_online_tracking_needs_a_key(

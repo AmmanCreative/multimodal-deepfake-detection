@@ -36,6 +36,21 @@ uv run mdd evaluate runs/<run folder>
 `WANDB_API_KEY` is read from `.env`. Online tracking stops with a clear error if
 the key is missing; `--wandb-mode offline` logs locally to sync later.
 
+## Ablations A and B
+
+| Config | Preprocessing | Question it answers |
+|---|---|---|
+| `image_resnet50.yaml` (A) | Crop at native resolution | How well does a detector do with each generator's native zoom level? |
+| `image_resnet50_resize256.yaml` (B) | Shorter side to 256, then crop | Does performance hold once the zoom-level difference is removed? |
+
+A training config can override `resize_shorter_side`, `crop_size` and the JPEG
+quality range in a `preprocess:` section, on top of `configs/data.yaml`. The
+values used are saved in the run's `config.json`. Fake-compression alignment
+cannot be overridden per run, because it is fixed when images are
+materialised. Compare A and B per generator: if A is much better than B on the
+generators whose file size stands out in the audit, A was probably using the
+zoom-level shortcut.
+
 ## What one run produces
 
 | File in `runs/<date>-<name>/` | Contents |

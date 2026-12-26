@@ -12,7 +12,7 @@ from typing import Any
 import pyarrow as pa
 import torch
 
-from mdd.data.pipeline import StagePaths
+from mdd.data.pipeline import StagePaths, variant_name
 from mdd.data.settings import PreprocessSettings
 from mdd.evaluation.metrics import bootstrap, choose_threshold, describe
 from mdd.models.image import build_image_model, to_device
@@ -36,13 +36,16 @@ PREDICTION_SCHEMA = pa.schema(
 METRICS = ("auc", "eer", "accuracy", "precision", "recall", "f1", "false_positive_rate")
 
 
-def _baseline(paths: StagePaths, aligned: bool) -> dict[str, Any] | None:
-    """The file-property audit's test AUC: the score a detector must beat."""
+def _baseline(
+    paths: StagePaths, aligned: bool, preprocess: PreprocessSettings
+) -> dict[str, Any] | None:
+    """The file-property audit's test AUC for this run's preprocessing variant."""
     if not paths.audit.exists():
         return None
     audit = json.loads(paths.audit.read_text(encoding="utf-8"))
-    key = "after_preprocessing_aligned" if aligned else "after_preprocessing"
+    key = variant_name(aligned, preprocess.resize_shorter_side)
     if key not in audit:
+        logger.warning("audit has no %s variant; add it to audit.resize_candidates", key)
         return None
     return {"source": f"{paths.audit.name}:{key}", "test_auc": audit[key]["test"]["auc"]}
 
@@ -55,6 +58,8 @@ def _markdown(results: dict[str, Any]) -> str:
         f"Checkpoint: `{results['checkpoint']}` (epoch {results['best_epoch']})  ",
         f"Threshold: {results['threshold']['value']:.4f}, chosen on validation "
         f"({results['threshold']['method']})  ",
+        f"Preprocessing: resize_shorter_side = {results['preprocess']['resize_shorter_side']}, "
+        f"aligned fakes = {results['aligned_fakes']}  ",
         f"Test samples: {results['samples']['test']}; 95% bootstrap intervals in brackets.",
         "",
         "| Metric | Validation | Test |",
@@ -105,6 +110,8 @@ def evaluate_run(run_dir: Path, paths: StagePaths, checkpoint_name: str = "best"
         "checkpoint": checkpoint_path.name,
         "best_epoch": checkpoint["state"]["best_epoch"],
         "threshold": {"value": threshold.value, "method": threshold.method},
+        "preprocess": preprocess.model_dump(mode="json"),
+        "aligned_fakes": any(r["prior_quality"] is not None for r in rows["test"]),
         "samples": {split: len(rows[split]) for split in ("val", "test")},
         "val": bootstrap(labels("val"), scores["val"], threshold.value, resamples, seed=seed),
         "test": bootstrap(labels("test"), scores["test"], threshold.value, resamples, seed=seed),
@@ -124,7 +131,7 @@ def evaluate_run(run_dir: Path, paths: StagePaths, checkpoint_name: str = "best"
         )
     results["per_generator"] = per_generator
     aligned = any(r["prior_quality"] is not None for r in rows["test"])
-    results["baseline"] = _baseline(paths, aligned)
+    results["baseline"] = _baseline(paths, aligned, preprocess)
 
     write_parquet(
         [

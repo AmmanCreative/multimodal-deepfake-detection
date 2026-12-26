@@ -1,0 +1,35 @@
+# Ablation B: identical to image_resnet50.yaml except that every image is resized
+# so its shorter side is 256 pixels before the 224x224 crop. That gives every
+# crop a similar share of its image, whatever the generator's native size.
+
+name: image_resnet50_resize256
+dataset: tiny_genimage
+
+preprocess:
+  resize_shorter_side: 256
+
+model:
+  architecture: resnet50
+  pretrained: true
+
+data:
+  batch_size: 32
+  num_workers: 4
+  max_train_samples: null
+  max_eval_samples: null
+
+optimisation:
+  epochs: 5
+  learning_rate: 0.0001
+  weight_decay: 0.05
+  warmup_steps: 200
+  gradient_accumulation: 1
+  mixed_precision: true
+  patience: 2
+
+evaluation:
+  bootstrap_resamples: 1000
+
+tracking:
+  wandb_project: multimodal-deepfake-detection
+  wandb_mode: online

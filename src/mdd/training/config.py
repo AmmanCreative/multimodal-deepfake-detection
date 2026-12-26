@@ -6,6 +6,7 @@ from typing import Literal
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from mdd.data.settings import PreprocessSettings
 from mdd.errors import ConfigError
 
 
@@ -44,6 +45,19 @@ class TrackingSettings(_Section):
     wandb_mode: Literal["online", "offline", "disabled"] = "online"
 
 
+class PreprocessOverrides(_Section):
+    """Preprocessing changes for one run, applied on top of configs/data.yaml.
+
+    Fake-compression alignment cannot be overridden here: it is fixed when the
+    images are materialised, so changing it needs 'mdd materialise' again.
+    """
+
+    resize_shorter_side: int | None = Field(default=None, ge=32)
+    crop_size: int | None = Field(default=None, ge=32)
+    jpeg_quality_min: int | None = Field(default=None, ge=1, le=100)
+    jpeg_quality_max: int | None = Field(default=None, ge=1, le=100)
+
+
 class TrainConfig(_Section):
     name: str = Field(pattern=r"^[a-z0-9_-]+$")
     dataset: str
@@ -52,6 +66,12 @@ class TrainConfig(_Section):
     optimisation: OptimisationSettings = OptimisationSettings()
     evaluation: EvaluationSettings = EvaluationSettings()
     tracking: TrackingSettings = TrackingSettings()
+    preprocess: PreprocessOverrides = PreprocessOverrides()
+
+    def effective_preprocess(self, base: PreprocessSettings) -> PreprocessSettings:
+        """The data settings with this run's overrides applied, validated again."""
+        changes = self.preprocess.model_dump(exclude_none=True)
+        return PreprocessSettings.model_validate({**base.model_dump(), **changes})
 
 
 def load_train_config(path: Path) -> TrainConfig:

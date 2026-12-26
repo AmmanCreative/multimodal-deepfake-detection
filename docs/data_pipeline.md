@@ -64,8 +64,23 @@ A gradient-boosted classifier is trained on file properties only (never pixels):
   compressed twice. Training uses this version when `align_fake_compression`
   is true.
 
-Both preprocessing results include **per-generator file-size separability**:
+- **After preprocessing, aligned and resized:** one extra result for each value
+  in `audit.resize_candidates`, with every image scaled so its shorter side has
+  that many pixels before the crop.
+
+Every preprocessing result includes **per-generator file-size separability**:
 how well file size alone separates real images from each generator's fakes.
+
+### Why resizing is tested
+
+Cropping without resizing keeps each image's native zoom level. A 224-pixel
+crop covers about 5% of a 1024-pixel Midjourney image, about 77% of a 256-pixel
+ADM or GLIDE image, and about 27% of a typical 500x375 real photo. The amount of
+detail in a crop, and so its file size, then depends on the generator's output
+size rather than on generation traces. Resizing to a common shorter side gives
+every crop a similar field of view, but its filtering also blurs fine traces,
+and each generator is scaled by a different factor. Neither choice is free,
+which is why both are trained and compared (ablations A and B).
 
 AUC near 0.5 means file properties reveal nothing; near 1.0 means the label can
 be read from the file alone. The second number is the baseline every image

@@ -37,6 +37,9 @@ class PreprocessSettings(_Section):
     # Give every fake one JPEG pass at a quality drawn from the real images'
     # measured qualities, so both labels have been compressed before our step.
     align_fake_compression: bool = True
+    # Resize so the shorter side has this many pixels before cropping, so every
+    # crop shows a similar share of its image. None keeps native resolution.
+    resize_shorter_side: int | None = Field(default=None, ge=32)
     jpeg_quality_min: int = Field(default=65, ge=1, le=100)
     jpeg_quality_max: int = Field(default=95, ge=1, le=100)
 
@@ -44,11 +47,15 @@ class PreprocessSettings(_Section):
     def _ordered(self) -> "PreprocessSettings":
         if self.jpeg_quality_min > self.jpeg_quality_max:
             raise ValueError("jpeg_quality_min must not exceed jpeg_quality_max")
+        if self.resize_shorter_side is not None and self.resize_shorter_side < self.crop_size:
+            raise ValueError("resize_shorter_side must be at least crop_size")
         return self
 
 
 class AuditSettings(_Section):
     processed_samples_per_split: int = Field(default=2000, ge=10)
+    # Extra audit variants: aligned preprocessing with these resize values.
+    resize_candidates: tuple[int, ...] = ()
 
 
 class DataSettings(_Section):

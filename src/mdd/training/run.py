@@ -91,6 +91,7 @@ def train_run(
 ) -> Path:
     """Train, keeping the checkpoint with the best validation AUC. Returns the run folder."""
     seed_everything(seed)
+    preprocess = config.effective_preprocess(data_settings.preprocess)
     rows = select_rows(paths, config, seed)
     if resume is not None:
         run_dir = resume
@@ -105,7 +106,7 @@ def train_run(
         write_json(
             {
                 "train": config.model_dump(mode="json"),
-                "preprocess": data_settings.preprocess.model_dump(mode="json"),
+                "preprocess": preprocess.model_dump(mode="json"),
                 "seed": seed,
             },
             run_dir / "config.json",
@@ -130,8 +131,8 @@ def train_run(
     if device.type == "cpu":
         logger.warning("No CUDA GPU found; training on the CPU will be very slow")
 
-    train_set = ImageDataset(rows["train"], paths.data_root, data_settings.preprocess, seed, True)
-    val_set = ImageDataset(rows["val"], paths.data_root, data_settings.preprocess, seed, False)
+    train_set = ImageDataset(rows["train"], paths.data_root, preprocess, seed, True)
+    val_set = ImageDataset(rows["val"], paths.data_root, preprocess, seed, False)
     batch, workers = config.data.batch_size, config.data.num_workers
     train_loader = make_loader(train_set, batch, workers, shuffle_seed=seed)
     val_loader = make_loader(val_set, batch, workers, shuffle_seed=None)
@@ -166,7 +167,7 @@ def train_run(
         {
             **config.model_dump(mode="json"),
             "seed": seed,
-            "preprocess": data_settings.preprocess.model_dump(mode="json"),
+            "preprocess": preprocess.model_dump(mode="json"),
         },
         config.tracking.wandb_mode,
     )

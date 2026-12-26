@@ -16,7 +16,7 @@ import numpy as np
 from mdd.data.dedup import GROUP_SCHEMA, HASH_SCHEMA, compute_hashes, find_duplicates
 from mdd.data.materialise import INDEX_SCHEMA, materialise, real_train_qualities
 from mdd.data.schema import read_manifest
-from mdd.data.settings import DataSettings
+from mdd.data.settings import DataSettings, PreprocessSettings
 from mdd.data.splits import (
     SPLIT_SCHEMA,
     TEST,
@@ -157,7 +157,7 @@ def _labels(rows: list[dict[str, Any]]) -> np.ndarray[Any, np.dtype[np.int_]]:
 def _processed_features(
     rows: list[dict[str, Any]],
     paths: StagePaths,
-    settings: DataSettings,
+    preprocess_settings: PreprocessSettings,
     seed: int,
     sampler: PriorQualitySampler | None,
 ) -> np.ndarray[Any, np.dtype[np.float64]]:
@@ -167,7 +167,7 @@ def _processed_features(
     for count, (sample_id, data) in enumerate(read_samples(rows, paths.data_root), start=1):
         if sampler is not None and labels[sample_id] == "fake":
             data = align_compression(data, sampler.quality_for(seed, sample_id))
-        processed = preprocess(data, settings.preprocess, sample_rng(seed, sample_id), train=False)
+        processed = preprocess(data, preprocess_settings, sample_rng(seed, sample_id), train=False)
         by_id[sample_id] = [math.log(len(processed.jpeg_bytes)), float(processed.quality)]
         if count % 500 == 0:
             logger.info("preprocessed %d of %d", count, len(rows))
@@ -187,6 +187,12 @@ def _per_generator(
         labels = np.array([0] * len(real) + [1] * len(fake), dtype=np.int_)
         results[generator] = separability(labels, sizes[chosen])
     return results
+
+
+def variant_name(aligned: bool, resize_shorter_side: int | None) -> str:
+    """Audit key for a preprocessing variant, e.g. 'after_preprocessing_aligned_resize256'."""
+    name = "after_preprocessing_aligned" if aligned else "after_preprocessing"
+    return f"{name}_resize{resize_shorter_side}" if resize_shorter_side else name
 
 
 def _load_splits(paths: StagePaths) -> dict[str, str]:
@@ -235,13 +241,22 @@ def run_shortcut_audit(paths: StagePaths, settings: DataSettings, seed: int) -> 
     train_rows, test_rows = sample(by_split[TRAIN]), sample(by_split[TEST])
     sampler = PriorQualitySampler(real_train_qualities(record_list, split_of))
 
+    base = settings.preprocess
+    candidates: list[tuple[str, PriorQualitySampler | None, PreprocessSettings]] = [
+        ("after_preprocessing", None, base),
+        ("after_preprocessing_aligned", sampler, base),
+    ]
+    for length in settings.audit.resize_candidates:
+        resized = PreprocessSettings.model_validate(
+            {**base.model_dump(), "resize_shorter_side": length}
+        )
+        candidates.append((variant_name(True, length), sampler, resized))
+
     variants: dict[str, Any] = {}
-    for name, variant_sampler in (
-        ("after_preprocessing", None),
-        ("after_preprocessing_aligned", sampler),
-    ):
-        x_train = _processed_features(train_rows, paths, settings, seed, variant_sampler)
-        x_test = _processed_features(test_rows, paths, settings, seed, variant_sampler)
+    for name, variant_sampler, variant_settings in candidates:
+        logger.info("audit variant %s", name)
+        x_train = _processed_features(train_rows, paths, variant_settings, seed, variant_sampler)
+        x_test = _processed_features(test_rows, paths, variant_settings, seed, variant_sampler)
         result = run_audit(
             (x_train, _labels(train_rows)),
             {TEST: (x_test, _labels(test_rows))},
@@ -249,6 +264,7 @@ def run_shortcut_audit(paths: StagePaths, settings: DataSettings, seed: int) -> 
             seed,
         )
         result["per_generator_file_size_separability"] = _per_generator(test_rows, x_test)
+        result["resize_shorter_side"] = variant_settings.resize_shorter_side
         variants[name] = result
 
     report = {
@@ -256,7 +272,8 @@ def run_shortcut_audit(paths: StagePaths, settings: DataSettings, seed: int) -> 
         "note": (
             "Classifiers see file properties only, never pixels. AUC near 0.5 means no "
             "shortcut; near 1.0 means the label can be read from the file alone. "
-            "'aligned' gives every fake one earlier JPEG pass at a real-like quality."
+            "'aligned' gives every fake one earlier JPEG pass at a real-like quality; "
+            "'resizeN' scales the shorter side to N pixels before cropping."
         ),
         "raw_files": raw,
         **variants,

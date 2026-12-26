@@ -23,7 +23,10 @@ from mdd.utils.io import read_parquet_rows
 from tests.conftest import Row, encode_image
 
 SETTINGS = DataSettings.model_validate(
-    {"split": {"val_fraction": 0.3}, "audit": {"processed_samples_per_split": 10}}
+    {
+        "split": {"val_fraction": 0.3},
+        "audit": {"processed_samples_per_split": 10, "resize_candidates": [256]},
+    }
 )
 
 
@@ -128,6 +131,9 @@ def test_audit_detects_the_shortcut_and_runs_after_preprocessing(
     assert report["raw_files"]["test"]["single_feature_separability"]["is_png"] == 1.0
     processed = report["after_preprocessing"]
     assert processed["train_samples"] == 10 and processed["test"]["samples"] == 10
+    resized = report["after_preprocessing_aligned_resize256"]
+    assert resized["resize_shorter_side"] == 256
+    assert set(resized["per_generator_file_size_separability"]) == {"ADM"}
 
 
 def test_stages_refuse_to_run_out_of_order(make_tiny_genimage: Callable[..., Path]) -> None:

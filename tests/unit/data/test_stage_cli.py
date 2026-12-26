@@ -1,3 +1,4 @@
+import re
 from collections.abc import Callable
 from pathlib import Path
 
@@ -35,4 +36,5 @@ def test_all_stages_from_the_command_line(
 
     output = capsys.readouterr().out
     assert "Leakage check passed." in output
-    assert "raw_files            test  AUC 1.0" in output
+    assert re.search(r"raw_files\s+test\s+AUC 1\.0", output)
+    assert "after_preprocessing_aligned" in output

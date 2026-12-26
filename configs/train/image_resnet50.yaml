@@ -1,0 +1,31 @@
+# Baseline: ResNet-50 pretrained on ImageNet, fine-tuned to tell real from fake.
+# Sized for a 6 GB laptop GPU: batch 32 with mixed precision.
+
+name: image_resnet50
+dataset: tiny_genimage
+
+model:
+  architecture: resnet50       # resnet18 or resnet50
+  pretrained: true             # ImageNet weights from torchvision
+
+data:
+  batch_size: 32
+  num_workers: 4               # parallel image decoding; lower it if RAM runs short
+  max_train_samples: null      # set a number for a quick test run
+  max_eval_samples: null
+
+optimisation:
+  epochs: 5
+  learning_rate: 0.0001
+  weight_decay: 0.05
+  warmup_steps: 200
+  gradient_accumulation: 1     # effective batch = batch_size x this
+  mixed_precision: true
+  patience: 2                  # stop after this many epochs without a better val AUC
+
+evaluation:
+  bootstrap_resamples: 1000
+
+tracking:
+  wandb_project: multimodal-deepfake-detection
+  wandb_mode: online           # online, offline or disabled

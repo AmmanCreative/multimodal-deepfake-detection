@@ -13,11 +13,16 @@ image therefore goes through the same steps:
 3. Re-encode as JPEG at a random quality, the same range for both labels.
 
 Real images were already JPEG-compressed once, so they end up compressed twice
-and fakes once. That difference remains and is measured by the shortcut audit.
+and fakes once. ``align_compression`` removes that difference by giving each
+fake one earlier JPEG pass, at full resolution, at a quality drawn from the real
+images. That is a fixed property of each sample, the same in every split and
+epoch, so it defines a corrected version of the benchmark rather than an
+augmentation, and the model never sees the label.
 """
 
 import hashlib
 import io
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 import numpy as np
@@ -75,6 +80,29 @@ def jpeg_roundtrip(image: Image.Image, quality: int) -> tuple[Image.Image, bytes
     with Image.open(io.BytesIO(data)) as decoded:
         decoded.load()
         return decoded.copy(), data
+
+
+class PriorQualitySampler:
+    """Draws JPEG qualities from the real images' measured distribution."""
+
+    def __init__(self, qualities: Sequence[float]) -> None:
+        if not qualities:
+            raise ValueError("need at least one measured real JPEG quality")
+        self._qualities = sorted(min(100, max(1, round(q))) for q in qualities)
+
+    def quality_for(self, seed: int, sample_id: str) -> int:
+        """The same sample always gets the same quality."""
+        rng = sample_rng(seed, f"prior:{sample_id}")
+        return int(self._qualities[int(rng.integers(len(self._qualities)))])
+
+
+def align_compression(data: bytes, quality: int) -> bytes:
+    """One full-resolution JPEG pass, as a camera or photo site would apply."""
+    with Image.open(io.BytesIO(data)) as image:
+        rgb = to_rgb(image)
+    buffer = io.BytesIO()
+    rgb.save(buffer, format="JPEG", quality=quality)
+    return buffer.getvalue()
 
 
 def preprocess(

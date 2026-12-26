@@ -83,3 +83,22 @@ stages:
     metrics:
       - data/processed/audit/tiny_genimage.shortcuts.json:
           cache: false
+
+  materialise_tiny_genimage:
+    cmd: uv run --no-sync mdd materialise tiny_genimage
+    deps:
+      - data/raw/tiny_genimage
+      - data/processed/manifests/tiny_genimage.parquet
+      - data/processed/splits/tiny_genimage.parquet
+      - src/mdd/data/materialise.py
+      - src/mdd/preprocessing/image.py
+    params:
+      - configs/base.yaml:
+          - seed
+      - configs/data.yaml:
+          - preprocess.align_fake_compression
+    outs:
+      # Rebuilt from the raw data whenever needed, so not copied to the DVC remote.
+      - data/interim/tiny_genimage/images:
+          cache: false
+      - data/processed/index/tiny_genimage.parquet

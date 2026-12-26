@@ -34,6 +34,9 @@ class SplitSettings(_Section):
 
 class PreprocessSettings(_Section):
     crop_size: int = Field(default=224, ge=32)
+    # Give every fake one JPEG pass at a quality drawn from the real images'
+    # measured qualities, so both labels have been compressed before our step.
+    align_fake_compression: bool = True
     jpeg_quality_min: int = Field(default=65, ge=1, le=100)
     jpeg_quality_max: int = Field(default=95, ge=1, le=100)
 

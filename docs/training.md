@@ -1,0 +1,68 @@
+# Training and evaluation
+
+## Before training
+
+```bash
+make data            # runs every data stage, including 'materialise'
+git status           # commit first: each run records the exact commit
+```
+
+`materialise` writes every non-excluded image to its own file under
+`data/interim/tiny_genimage/images/`, because training reads samples in random
+order and that is slow from Parquet shards. With `align_fake_compression: true`,
+each fake is stored after one JPEG pass at a quality drawn from the real
+training images, so both labels have been compressed before the shared
+preprocessing. This is a fixed property of each sample, the same in every split
+and epoch; it defines the "aligned" benchmark and never shows the label to the
+model.
+
+## Commands
+
+```bash
+# Quick check that everything runs (a few minutes)
+uv run mdd train configs/train/image_resnet50.yaml \
+  --epochs 1 --max-train-samples 2000 --max-eval-samples 1000 --wandb-mode disabled
+
+# Full run, tracked in Weights & Biases
+uv run mdd train configs/train/image_resnet50.yaml
+
+# Continue an interrupted run from its last checkpoint
+uv run mdd train configs/train/image_resnet50.yaml --resume runs/<run folder>
+
+# Score a finished run again
+uv run mdd evaluate runs/<run folder>
+```
+
+`WANDB_API_KEY` is read from `.env`. Online tracking stops with a clear error if
+the key is missing; `--wandb-mode offline` logs locally to sync later.
+
+## What one run produces
+
+| File in `runs/<date>-<name>/` | Contents |
+|---|---|
+| `config.json` | Training config, preprocessing settings and seed |
+| `metadata.json` | Git commit, uncommitted changes, library and GPU versions, data fingerprints |
+| `metrics.jsonl` | Loss, learning rate, validation AUC, speed and peak GPU memory |
+| `checkpoints/best.pt`, `last.pt` | Best validation AUC, and the latest epoch for resuming |
+| `predictions.parquet` | Score of every validation and test sample |
+| `results.json`, `results.md` | Metrics with 95% bootstrap intervals, per generator |
+
+## Rules the evaluation follows
+
+- The **best checkpoint is chosen on validation AUC**, never on test.
+- The **decision threshold is chosen on validation** at the equal-error point,
+  then frozen. Test accuracy, precision, recall and F1 use that threshold.
+- Intervals come from 1,000 bootstrap resamples, resampling real and fake
+  images separately so each resample keeps the class balance.
+- **Per-generator AUC** compares all real test images with one generator's
+  fakes. It shows which generators the model handles worst.
+- Results are compared with the **file-property baseline** from the shortcut
+  audit. A detector is only meaningful if it clearly beats it. The baseline is
+  measured on the full test set, so compare it with full runs, not quick runs.
+
+## Memory on a 6 GB GPU
+
+ResNet-50 at 224x224 with mixed precision and batch 32 is expected to fit;
+`gpu/peak_memory_gib` in the logs gives the measured value. If you run out of
+memory, halve `batch_size` and set `gradient_accumulation: 2` to keep the same
+effective batch.

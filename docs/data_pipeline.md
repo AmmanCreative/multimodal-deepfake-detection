@@ -2,6 +2,7 @@
 
 ```text
 ingest -> validate -> dedup -> split -> audit
+                                     \-> materialise -> (training)
 ```
 
 Each stage is a `mdd` command and a DVC stage. `make data` (or `dvc repro`) runs
@@ -15,6 +16,7 @@ only the stages whose inputs, code or settings changed. Settings live in
 | Deduplicate | `mdd dedup tiny_genimage` | `dedup/` | |
 | Split | `mdd split tiny_genimage` | `splits/` | The leakage check finds a problem |
 | Audit | `mdd audit tiny_genimage` | `audit/` | |
+| Materialise | `mdd materialise tiny_genimage` | `index/`, plus image files in `data/interim/` | |
 
 ## Validation
 
@@ -57,6 +59,13 @@ A gradient-boosted classifier is trained on file properties only (never pixels):
   bytes per pixel and JPEG quality, as stored in the dataset.
 - **After preprocessing:** file size and JPEG quality of each image after the
   shared preprocessing (RGB, 224x224 crop, JPEG at a random quality).
+- **After preprocessing, aligned:** the same, but each fake first gets one JPEG
+  pass at a quality drawn from the real training images, so both labels are
+  compressed twice. Training uses this version when `align_fake_compression`
+  is true.
+
+Both preprocessing results include **per-generator file-size separability**:
+how well file size alone separates real images from each generator's fakes.
 
 AUC near 0.5 means file properties reveal nothing; near 1.0 means the label can
 be read from the file alone. The second number is the baseline every image

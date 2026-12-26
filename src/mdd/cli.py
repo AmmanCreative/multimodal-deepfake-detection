@@ -1,6 +1,7 @@
 """Command-line entry point: ``mdd <command>``."""
 
 import argparse
+import json
 import logging
 import os
 import sys
@@ -15,6 +16,7 @@ from mdd.data.ingest.report import summarise, write_report
 from mdd.data.pipeline import (
     StagePaths,
     run_dedup,
+    run_materialise,
     run_shortcut_audit,
     run_split,
     run_validation,
@@ -23,7 +25,8 @@ from mdd.data.registry import load_registry
 from mdd.data.schema import write_manifest
 from mdd.data.settings import DEFAULT_DATA_CONFIG, load_data_settings
 from mdd.errors import MDDError
-from mdd.utils.config import DEFAULT_CONFIG, AppConfig, load_config
+from mdd.utils.config import DEFAULT_CONFIG, PROJECT_ROOT, AppConfig, load_config
+from mdd.utils.env import load_dotenv
 from mdd.utils.environment import Status, run_checks
 from mdd.utils.logging import setup_logging
 
@@ -122,6 +125,13 @@ def _run_stage(config: AppConfig, args: argparse.Namespace) -> int:
         print(f"\nReport: {paths.dedup_report}")
         return 0
 
+    if args.command == "materialise":
+        summary = run_materialise(paths, settings, config.seed, args.workers)
+        print(f"Files written: {summary['files']} {summary['by_split']}")
+        print(f"Fake compression aligned: {summary['aligned']}")
+        print(f"\nImages: {summary['images']}\nIndex:  {summary['index']}")
+        return 0
+
     if args.command == "split":
         summary = run_split(paths, settings, config.seed)
         print(f"Counts: {summary['counts']}")
@@ -131,12 +141,81 @@ def _run_stage(config: AppConfig, args: argparse.Namespace) -> int:
         return 0
 
     report = run_shortcut_audit(paths, settings, config.seed)
-    for stage in ("raw_files", "after_preprocessing"):
-        for name, result in report[stage].items():
-            if isinstance(result, dict):
-                print(f"{stage:<20} {name:<5} AUC {result['auc']}  accuracy {result['accuracy']}")
+    for stage in ("raw_files", "after_preprocessing", "after_preprocessing_aligned"):
+        for name in ("val", "test"):
+            result = report[stage].get(name)
+            if result:
+                print(f"{stage:<28} {name:<5} AUC {result['auc']}  accuracy {result['accuracy']}")
+    for stage in ("after_preprocessing", "after_preprocessing_aligned"):
+        per_generator = report[stage]["per_generator_file_size_separability"]
+        print(f"\nFile-size separability per generator ({stage}):")
+        for generator, value in per_generator.items():
+            print(f"  {generator:<12} {value}")
     print(f"\nReport: {paths.audit}")
     return 0
+
+
+def _train(config: AppConfig, args: argparse.Namespace) -> int:
+    # Imported here so commands that do not train never load PyTorch.
+    from mdd.evaluation.evaluate import evaluate_run
+    from mdd.training.config import load_train_config
+    from mdd.training.run import train_run
+
+    loaded = load_dotenv(PROJECT_ROOT / ".env")
+    if loaded:
+        print(f"Loaded from .env: {', '.join(loaded)}")
+    train_config = load_train_config(args.train_config)
+    if args.wandb_mode or args.epochs or args.max_train_samples or args.max_eval_samples:
+        updates: dict[str, object] = {}
+        if args.epochs:
+            updates["optimisation"] = train_config.optimisation.model_copy(
+                update={"epochs": args.epochs}
+            )
+        if args.max_train_samples or args.max_eval_samples:
+            data = train_config.data.model_dump()
+            data["max_train_samples"] = args.max_train_samples or data["max_train_samples"]
+            data["max_eval_samples"] = args.max_eval_samples or data["max_eval_samples"]
+            updates["data"] = type(train_config.data).model_validate(data)
+        if args.wandb_mode:
+            updates["tracking"] = train_config.tracking.model_copy(
+                update={"wandb_mode": args.wandb_mode}
+            )
+        train_config = train_config.model_copy(update=updates)
+
+    paths = StagePaths(config.paths.data_dir, train_config.dataset)
+    run_dir = train_run(
+        train_config,
+        load_data_settings(args.data_config),
+        paths,
+        config.paths.runs_dir,
+        config.seed,
+        PROJECT_ROOT,
+        resume=args.resume,
+    )
+    print(f"\nRun folder: {run_dir}")
+    if args.no_evaluate:
+        return 0
+    return _print_results(evaluate_run(run_dir, paths), run_dir)
+
+
+def _print_results(results: dict[str, object], run_dir: Path) -> int:
+    from mdd.evaluation.metrics import describe
+
+    test = results["test"]
+    assert isinstance(test, dict)
+    print("\nTest results (threshold frozen on validation), 95% intervals:")
+    for metric in ("auc", "eer", "accuracy", "f1", "precision", "recall"):
+        print(f"  {metric:<10} {describe(test, metric)}")
+    print(f"\nFull results: {run_dir / 'results.md'}")
+    return 0
+
+
+def _evaluate(config: AppConfig, args: argparse.Namespace) -> int:
+    from mdd.evaluation.evaluate import evaluate_run
+
+    saved = json.loads((args.run_dir / "config.json").read_text(encoding="utf-8"))
+    paths = StagePaths(config.paths.data_dir, saved["train"]["dataset"])
+    return _print_results(evaluate_run(args.run_dir, paths, args.checkpoint), args.run_dir)
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -164,6 +243,7 @@ def _build_parser() -> argparse.ArgumentParser:
         "dedup": "find exact and near-duplicate samples",
         "split": "build leakage-safe train, validation and test splits",
         "audit": "measure how well file properties alone predict the label",
+        "materialise": "write training-ready image files and their index",
     }
     for name, help_text in stages.items():
         stage = commands.add_parser(name, help=help_text)
@@ -171,10 +251,24 @@ def _build_parser() -> argparse.ArgumentParser:
         stage.add_argument(
             "--data-config", type=Path, default=DEFAULT_DATA_CONFIG, help="data settings YAML"
         )
-        if name == "dedup":
+        if name in {"dedup", "materialise"}:
             stage.add_argument(
                 "--workers", type=int, default=DEFAULT_WORKERS, help="parallel processes"
             )
+
+    train = commands.add_parser("train", help="train a detector, then evaluate it")
+    train.add_argument("train_config", type=Path, help="YAML file in configs/train/")
+    train.add_argument("--data-config", type=Path, default=DEFAULT_DATA_CONFIG)
+    train.add_argument("--epochs", type=int, help="override the number of epochs")
+    train.add_argument("--max-train-samples", type=int, help="train on a subset, for testing")
+    train.add_argument("--max-eval-samples", type=int, help="evaluate on a subset")
+    train.add_argument("--wandb-mode", choices=["online", "offline", "disabled"])
+    train.add_argument("--resume", type=Path, help="run folder to continue from last.pt")
+    train.add_argument("--no-evaluate", action="store_true", help="skip test evaluation")
+
+    evaluate = commands.add_parser("evaluate", help="score a finished run on val and test")
+    evaluate.add_argument("run_dir", type=Path)
+    evaluate.add_argument("--checkpoint", default="best", choices=["best", "last"])
     return parser
 
 
@@ -189,8 +283,12 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _registry()
         if args.command == "ingest":
             return _ingest(config, args, logger)
-        if args.command in {"validate", "dedup", "split", "audit"}:
+        if args.command in {"validate", "dedup", "split", "audit", "materialise"}:
             return _run_stage(config, args)
+        if args.command == "train":
+            return _train(config, args)
+        if args.command == "evaluate":
+            return _evaluate(config, args)
         return _doctor(config)
     except MDDError as exc:
         print(f"error: {exc}", file=sys.stderr)

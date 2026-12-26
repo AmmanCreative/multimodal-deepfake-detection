@@ -19,6 +19,10 @@ split:
 
 preprocess:
   crop_size: 224
+  # Real images arrive as JPEGs; fakes as PNGs. When true, each fake first gets
+  # one JPEG pass at a quality drawn from the real training images, so both
+  # labels are compressed twice in the end. This defines the "aligned" benchmark.
+  align_fake_compression: true
   jpeg_quality_min: 65             # every image, real or fake, is re-encoded at a
   jpeg_quality_max: 95             # random quality in this range
 

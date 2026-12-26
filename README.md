@@ -3,9 +3,8 @@
 Detects AI-generated and manipulated images, video and audio, with a focus on
 data quality and on testing against generators and datasets the models have not seen.
 
-**Status:** Phase 2 of 10, data validation, deduplication, leakage-safe splits
-and a shortcut audit. No detector has been trained yet, so there are no model
-results to report.
+**Status:** Phase 3 of 10, image baseline and evaluation. Results are reported
+only after a full run has been measured; none are recorded yet.
 
 ## Quick start
 
@@ -25,7 +24,15 @@ uv run mdd registry   # datasets, access status and licences
 make data             # ingest, validate, deduplicate, split and audit
 ```
 
-See [docs/data_pipeline.md](docs/data_pipeline.md) for the stages and DVC set-up,
+## Training
+
+```bash
+uv run mdd train configs/train/image_resnet50.yaml   # train, then evaluate on test
+```
+
+See [docs/training.md](docs/training.md) for run outputs and evaluation rules,
+[docs/model_cards/](docs/model_cards/) for each model,
+[docs/data_pipeline.md](docs/data_pipeline.md) for the stages and DVC set-up,
 [docs/manifest.md](docs/manifest.md) for the manifest columns and
 [docs/dataset_cards/](docs/dataset_cards/) for each dataset.
 
@@ -34,7 +41,7 @@ See [docs/data_pipeline.md](docs/data_pipeline.md) for the stages and DVC set-up
 - [x] 0. Foundation: environment, config, logging, tests, CI
 - [x] 1. Manifest, licence registry and ingestion
 - [x] 2. Validation, deduplication, leakage-safe splits and DVC
-- [ ] 3. Image baseline and metrics
+- [x] 3. Image baseline and metrics
 - [ ] 4. CLIP detector, unseen-generator and bias tests
 - [ ] 5. Audio detectors
 - [ ] 6. Face and video detectors

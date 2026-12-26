@@ -1,0 +1,6 @@
+outs:
+- md5: 50321ac36950aa4f47eae2e3ae2b86a2.dir
+  size: 8359214214
+  nfiles: 63
+  hash: md5
+  path: tiny_genimage

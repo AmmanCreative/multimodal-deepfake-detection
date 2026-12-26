@@ -1,6 +1,5 @@
 """Summaries written next to each manifest, for audits and the dataset card."""
 
-import json
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -9,6 +8,7 @@ from statistics import median
 from typing import Any
 
 from mdd.data.schema import MediaRecord
+from mdd.utils.io import write_json
 
 MAX_EXAMPLES = 20
 
@@ -86,7 +86,4 @@ def summarise(result: IngestResult) -> dict[str, Any]:
 
 
 def write_report(summary: dict[str, Any], path: Path) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_suffix(".tmp")
-    temporary.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
-    temporary.replace(path)
+    write_json(summary, path)

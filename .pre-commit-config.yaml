@@ -16,5 +16,5 @@ repos:
         name: block media and model files
         entry: Media and model files must not be committed
         language: fail
-        files: '\.(mp4|avi|mov|mkv|wav|flac|mp3|m4a|jpe?g|webp|pt|pth|ckpt|onnx|safetensors)$'
+        files: '\.(mp4|avi|mov|mkv|wav|flac|mp3|m4a|jpe?g|png|webp|parquet|npy|npz|pt|pth|ckpt|onnx|safetensors)$'
         exclude: '^(docs|tests/fixtures)/'

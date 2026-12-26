@@ -1,0 +1,85 @@
+# The data pipeline. `dvc repro` reruns only stages whose inputs changed.
+# Paths assume the default data folder (data/ inside the project).
+
+stages:
+  ingest_tiny_genimage:
+    cmd: uv run --no-sync mdd ingest tiny_genimage --force
+    deps:
+      - data/raw/tiny_genimage
+      - data/raw/tiny_genimage.revision
+      - configs/datasets/registry.yaml
+      - configs/generators.yaml
+      - src/mdd/data/ingest
+      - src/mdd/data/media.py
+      - src/mdd/data/schema.py
+    outs:
+      - data/processed/manifests/tiny_genimage.parquet
+    metrics:
+      - data/processed/manifests/tiny_genimage.report.json:
+          cache: false
+
+  validate_tiny_genimage:
+    cmd: uv run --no-sync mdd validate tiny_genimage
+    deps:
+      - data/processed/manifests/tiny_genimage.parquet
+      - src/mdd/data/validate.py
+    params:
+      - configs/data.yaml:
+          - validation
+    outs:
+      - data/processed/validation/tiny_genimage.json:
+          cache: false
+      - data/processed/validation/tiny_genimage.md:
+          cache: false
+
+  dedup_tiny_genimage:
+    cmd: uv run --no-sync mdd dedup tiny_genimage
+    deps:
+      - data/raw/tiny_genimage
+      - data/processed/manifests/tiny_genimage.parquet
+      - src/mdd/data/dedup.py
+      - src/mdd/data/hashing.py
+    params:
+      - configs/data.yaml:
+          - dedup
+    outs:
+      - data/processed/dedup/tiny_genimage.hashes.parquet
+      - data/processed/dedup/tiny_genimage.groups.parquet
+    metrics:
+      - data/processed/dedup/tiny_genimage.report.json:
+          cache: false
+
+  split_tiny_genimage:
+    cmd: uv run --no-sync mdd split tiny_genimage
+    deps:
+      - data/processed/manifests/tiny_genimage.parquet
+      - data/processed/dedup/tiny_genimage.groups.parquet
+      - src/mdd/data/splits.py
+    params:
+      - configs/base.yaml:
+          - seed
+      - configs/data.yaml:
+          - split
+    outs:
+      - data/processed/splits/tiny_genimage.parquet
+    metrics:
+      - data/processed/splits/tiny_genimage.report.json:
+          cache: false
+
+  audit_tiny_genimage:
+    cmd: uv run --no-sync mdd audit tiny_genimage
+    deps:
+      - data/raw/tiny_genimage
+      - data/processed/manifests/tiny_genimage.parquet
+      - data/processed/splits/tiny_genimage.parquet
+      - src/mdd/evaluation/shortcuts.py
+      - src/mdd/preprocessing/image.py
+    params:
+      - configs/base.yaml:
+          - seed
+      - configs/data.yaml:
+          - preprocess
+          - audit
+    metrics:
+      - data/processed/audit/tiny_genimage.shortcuts.json:
+          cache: false

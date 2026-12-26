@@ -1,0 +1,53 @@
+{
+  "seed": 42,
+  "counts": {
+    "excluded": 8,
+    "test": 6999,
+    "train": 23794,
+    "val": 4199
+  },
+  "by_label_and_generator": {
+    "excluded": {
+      "fake/BigGAN": 2,
+      "fake/GLIDE": 1,
+      "fake/VQDM": 1,
+      "real/none": 4
+    },
+    "test": {
+      "fake/ADM": 500,
+      "fake/BigGAN": 499,
+      "fake/GLIDE": 500,
+      "fake/Midjourney": 500,
+      "fake/SD15": 500,
+      "fake/VQDM": 500,
+      "fake/Wukong": 500,
+      "real/none": 3500
+    },
+    "train": {
+      "fake/ADM": 1700,
+      "fake/BigGAN": 1699,
+      "fake/GLIDE": 1699,
+      "fake/Midjourney": 1700,
+      "fake/SD15": 1700,
+      "fake/VQDM": 1699,
+      "fake/Wukong": 1700,
+      "real/none": 11897
+    },
+    "val": {
+      "fake/ADM": 300,
+      "fake/BigGAN": 300,
+      "fake/GLIDE": 300,
+      "fake/Midjourney": 300,
+      "fake/SD15": 300,
+      "fake/VQDM": 300,
+      "fake/Wukong": 300,
+      "real/none": 2099
+    }
+  },
+  "exclusions": {
+    "duplicate_of_test": 2,
+    "cross_label_duplicate": 5,
+    "exact_duplicate": 1
+  },
+  "problems": []
+}

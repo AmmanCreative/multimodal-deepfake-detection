@@ -12,14 +12,23 @@ from mdd import __version__
 from mdd.data.generators import load_catalogue
 from mdd.data.ingest import tiny_genimage
 from mdd.data.ingest.report import summarise, write_report
+from mdd.data.pipeline import (
+    StagePaths,
+    run_dedup,
+    run_shortcut_audit,
+    run_split,
+    run_validation,
+)
 from mdd.data.registry import load_registry
 from mdd.data.schema import write_manifest
+from mdd.data.settings import DEFAULT_DATA_CONFIG, load_data_settings
 from mdd.errors import MDDError
 from mdd.utils.config import DEFAULT_CONFIG, AppConfig, load_config
 from mdd.utils.environment import Status, run_checks
 from mdd.utils.logging import setup_logging
 
 INGESTERS = {tiny_genimage.DATASET_ID: tiny_genimage}
+DEFAULT_WORKERS = max(1, min(4, (os.cpu_count() or 2) - 1))
 
 
 def _doctor(config: AppConfig) -> int:
@@ -84,6 +93,52 @@ def _ingest(config: AppConfig, args: argparse.Namespace, logger: logging.Logger)
     return 0
 
 
+def _run_stage(config: AppConfig, args: argparse.Namespace) -> int:
+    """Run validate, dedup, split or audit for one dataset."""
+    settings = load_data_settings(args.data_config)
+    paths = StagePaths(config.paths.data_dir, args.dataset)
+
+    if args.command == "validate":
+        report = run_validation(paths, settings)
+        for issue in report["issues"]:
+            print(f"[{issue['level'].upper():<7}] {issue['check']}: {issue['message']}")
+        print(f"\nValidation {'passed' if report['passed'] else 'FAILED'}.")
+        print(f"Report: {paths.validation}\nTable:  {paths.validation.with_suffix('.md')}")
+        return 0 if report["passed"] else 1
+
+    if args.command == "dedup":
+        summary = run_dedup(paths, settings, args.workers)
+        keys = (
+            "exact_duplicate_sets",
+            "near_duplicate_pairs",
+            "duplicate_groups",
+            "samples_in_groups",
+            "groups_spanning_labels",
+            "groups_spanning_source_splits",
+            "unhashable",
+        )
+        for key in keys:
+            print(f"{key.replace('_', ' ').capitalize():<32} {summary[key]}")
+        print(f"\nReport: {paths.dedup_report}")
+        return 0
+
+    if args.command == "split":
+        summary = run_split(paths, settings, config.seed)
+        print(f"Counts: {summary['counts']}")
+        print(f"Exclusions: {summary['exclusions'] or 'none'}")
+        print("Leakage check passed.")
+        print(f"\nSplits: {paths.splits}\nReport: {paths.split_report}")
+        return 0
+
+    report = run_shortcut_audit(paths, settings, config.seed)
+    for stage in ("raw_files", "after_preprocessing"):
+        for name, result in report[stage].items():
+            if isinstance(result, dict):
+                print(f"{stage:<20} {name:<5} AUC {result['auc']}  accuracy {result['accuracy']}")
+    print(f"\nReport: {paths.audit}")
+    return 0
+
+
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="mdd", description="Multimodal deepfake detection")
     parser.add_argument("--version", action="version", version=__version__)
@@ -95,10 +150,7 @@ def _build_parser() -> argparse.ArgumentParser:
     ingest = commands.add_parser("ingest", help="build the manifest for a downloaded dataset")
     ingest.add_argument("dataset", choices=sorted(INGESTERS))
     ingest.add_argument(
-        "--workers",
-        type=int,
-        default=max(1, min(4, (os.cpu_count() or 2) - 1)),
-        help="parallel processes (default: up to 4)",
+        "--workers", type=int, default=DEFAULT_WORKERS, help="parallel processes (up to 4)"
     )
     ingest.add_argument(
         "--limit-per-shard",
@@ -106,6 +158,23 @@ def _build_parser() -> argparse.ArgumentParser:
         help="read only this many rows per shard, for a quick test run",
     )
     ingest.add_argument("--force", action="store_true", help="replace an existing manifest")
+
+    stages = {
+        "validate": "check the manifest and profile each generator",
+        "dedup": "find exact and near-duplicate samples",
+        "split": "build leakage-safe train, validation and test splits",
+        "audit": "measure how well file properties alone predict the label",
+    }
+    for name, help_text in stages.items():
+        stage = commands.add_parser(name, help=help_text)
+        stage.add_argument("dataset", choices=sorted(INGESTERS))
+        stage.add_argument(
+            "--data-config", type=Path, default=DEFAULT_DATA_CONFIG, help="data settings YAML"
+        )
+        if name == "dedup":
+            stage.add_argument(
+                "--workers", type=int, default=DEFAULT_WORKERS, help="parallel processes"
+            )
     return parser
 
 
@@ -120,6 +189,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _registry()
         if args.command == "ingest":
             return _ingest(config, args, logger)
+        if args.command in {"validate", "dedup", "split", "audit"}:
+            return _run_stage(config, args)
         return _doctor(config)
     except MDDError as exc:
         print(f"error: {exc}", file=sys.stderr)

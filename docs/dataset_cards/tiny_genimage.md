@@ -31,8 +31,23 @@ Generator **code 5 has no images in either split**. The ingestion report names i
 - **Content overlap.** Real and fake images share ImageNet classes; some fakes
   may have been prompted from the same class as a given real image.
 
-## Measured at ingestion
+## Measured at ingestion (revision 89c4fe9)
 
-Fill in from `data/processed/manifests/tiny_genimage.report.json` after the run:
-generator names, formats and JPEG quality per label, the most common sizes,
-decode failures and rejected rows.
+35,000 records, 0 rejected, 0 decode failures.
+
+| Property | Real (17,500) | Fake (17,500) |
+|---|---|---|
+| Format | JPEG 100% | PNG 100% |
+| Colour mode | RGB 17,220, L 280 | RGB 15,000, RGBA 2,500 |
+| Shape | Non-square ImageNet sizes (500x375, 500x333, 375x500, ...) | Square (128, 256, 512, 1024 px) |
+| JPEG quality (estimated) | 17.8 to 99.1, median 96.0 | Not applicable |
+
+File format alone separates the two labels completely, so a detector trained on
+these files unchanged could reach a high score without learning generation
+traces. See the shortcut audit in `data/processed/audit/`.
+
+## Validation, deduplication and splits
+
+Fill in from the Phase 2 reports in `data/processed/`: the per-generator table
+(`validation/tiny_genimage.md`), duplicate counts, split sizes, exclusions and
+the shortcut-audit AUCs before and after preprocessing.

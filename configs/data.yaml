@@ -1,0 +1,26 @@
+# Settings for data validation, deduplication, splitting and the shortcut audit.
+# DVC watches these values: changing one reruns only the stages that use it.
+
+validation:
+  min_samples_per_generator: 100  # warn below this
+  max_class_ratio: 1.5             # warn if one label outnumbers the other by more
+  shortcut_min_share: 0.005        # ignore feature values rarer than 0.5% of samples
+  shortcut_purity: 0.99            # flag values where 99% or more share one label
+
+dedup:
+  # Perceptual hashes within this many bits (out of 64) count as near-duplicates.
+  # 4 is strict; raise it to catch heavier edits at the cost of false matches.
+  phash_max_distance: 4
+  warn_group_size: 50              # very large groups usually mean a threshold problem
+
+split:
+  val_fraction: 0.15               # share of the published train split used for validation
+  test_source_splits: [validation, test]  # published splits kept as the frozen test set
+
+preprocess:
+  crop_size: 224
+  jpeg_quality_min: 65             # every image, real or fake, is re-encoded at a
+  jpeg_quality_max: 95             # random quality in this range
+
+audit:
+  processed_samples_per_split: 2000

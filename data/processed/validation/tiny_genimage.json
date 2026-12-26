@@ -1,0 +1,279 @@
+{
+  "samples": 35000,
+  "passed": true,
+  "issues": [
+    {
+      "level": "warning",
+      "check": "shortcut",
+      "message": "format alone predicts the label for 100.0% of samples"
+    },
+    {
+      "level": "warning",
+      "check": "shortcut",
+      "message": "color_mode alone predicts the label for 7.9% of samples"
+    },
+    {
+      "level": "warning",
+      "check": "shortcut",
+      "message": "size alone predicts the label for 74.7% of samples"
+    },
+    {
+      "level": "warning",
+      "check": "shortcut",
+      "message": "shape alone predicts the label for 48.3% of samples"
+    }
+  ],
+  "by_source_split": {
+    "train": {
+      "real": 14000,
+      "fake": 14000
+    },
+    "validation": {
+      "real": 3500,
+      "fake": 3500
+    }
+  },
+  "generators": [
+    {
+      "generator": "ADM",
+      "label": "fake",
+      "family": "pixel_diffusion",
+      "count": 2500,
+      "formats": {
+        "PNG": 2500
+      },
+      "color_modes": {
+        "RGBA": 2500
+      },
+      "top_sizes": {
+        "256x256": 2500
+      },
+      "median_kb": 116.6,
+      "median_jpeg_quality": null
+    },
+    {
+      "generator": "BigGAN",
+      "label": "fake",
+      "family": "gan",
+      "count": 2500,
+      "formats": {
+        "PNG": 2500
+      },
+      "color_modes": {
+        "RGB": 2500
+      },
+      "top_sizes": {
+        "128x128": 2500
+      },
+      "median_kb": 29.4,
+      "median_jpeg_quality": null
+    },
+    {
+      "generator": "GLIDE",
+      "label": "fake",
+      "family": "pixel_diffusion",
+      "count": 2500,
+      "formats": {
+        "PNG": 2500
+      },
+      "color_modes": {
+        "RGB": 2500
+      },
+      "top_sizes": {
+        "256x256": 2500
+      },
+      "median_kb": 74.9,
+      "median_jpeg_quality": null
+    },
+    {
+      "generator": "Midjourney",
+      "label": "fake",
+      "family": "proprietary",
+      "count": 2500,
+      "formats": {
+        "PNG": 2500
+      },
+      "color_modes": {
+        "RGB": 2500
+      },
+      "top_sizes": {
+        "1024x1024": 2499,
+        "512x512": 1
+      },
+      "median_kb": 1211.2,
+      "median_jpeg_quality": null
+    },
+    {
+      "generator": "SD15",
+      "label": "fake",
+      "family": "latent_diffusion",
+      "count": 2500,
+      "formats": {
+        "PNG": 2500
+      },
+      "color_modes": {
+        "RGB": 2500
+      },
+      "top_sizes": {
+        "512x512": 2500
+      },
+      "median_kb": 448.2,
+      "median_jpeg_quality": null
+    },
+    {
+      "generator": "VQDM",
+      "label": "fake",
+      "family": "vq_diffusion",
+      "count": 2500,
+      "formats": {
+        "PNG": 2500
+      },
+      "color_modes": {
+        "RGB": 2500
+      },
+      "top_sizes": {
+        "256x256": 2500
+      },
+      "median_kb": 109.4,
+      "median_jpeg_quality": null
+    },
+    {
+      "generator": "Wukong",
+      "label": "fake",
+      "family": "latent_diffusion",
+      "count": 2500,
+      "formats": {
+        "PNG": 2500
+      },
+      "color_modes": {
+        "RGB": 2500
+      },
+      "top_sizes": {
+        "512x512": 2500
+      },
+      "median_kb": 454.3,
+      "median_jpeg_quality": null
+    },
+    {
+      "generator": "none",
+      "label": "real",
+      "family": "none",
+      "count": 17500,
+      "formats": {
+        "JPEG": 17500
+      },
+      "color_modes": {
+        "RGB": 17220,
+        "L": 280
+      },
+      "top_sizes": {
+        "500x375": 4360,
+        "500x333": 1502,
+        "375x500": 1347
+      },
+      "median_kb": 109.3,
+      "median_jpeg_quality": 96.0
+    }
+  ],
+  "shortcuts": [
+    {
+      "feature": "format",
+      "share_of_samples_explained": 1.0,
+      "pure_values": [
+        {
+          "value": "JPEG",
+          "label": "real",
+          "count": 17500
+        },
+        {
+          "value": "PNG",
+          "label": "fake",
+          "count": 17500
+        }
+      ]
+    },
+    {
+      "feature": "color_mode",
+      "share_of_samples_explained": 0.0794,
+      "pure_values": [
+        {
+          "value": "RGBA",
+          "label": "fake",
+          "count": 2500
+        },
+        {
+          "value": "L",
+          "label": "real",
+          "count": 280
+        }
+      ]
+    },
+    {
+      "feature": "size",
+      "share_of_samples_explained": 0.7467,
+      "pure_values": [
+        {
+          "value": "256x256",
+          "label": "fake",
+          "count": 7500
+        },
+        {
+          "value": "512x512",
+          "label": "fake",
+          "count": 5002
+        },
+        {
+          "value": "500x375",
+          "label": "real",
+          "count": 4360
+        },
+        {
+          "value": "1024x1024",
+          "label": "fake",
+          "count": 2501
+        },
+        {
+          "value": "128x128",
+          "label": "fake",
+          "count": 2500
+        },
+        {
+          "value": "500x333",
+          "label": "real",
+          "count": 1502
+        },
+        {
+          "value": "375x500",
+          "label": "real",
+          "count": 1347
+        },
+        {
+          "value": "333x500",
+          "label": "real",
+          "count": 520
+        },
+        {
+          "value": "500x334",
+          "label": "real",
+          "count": 415
+        },
+        {
+          "value": "500x500",
+          "label": "real",
+          "count": 259
+        }
+      ]
+    },
+    {
+      "feature": "shape",
+      "share_of_samples_explained": 0.483,
+      "pure_values": [
+        {
+          "value": "non-square",
+          "label": "real",
+          "count": 16904
+        }
+      ]
+    }
+  ]
+}

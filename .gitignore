@@ -1,7 +1,14 @@
 # Media, models and run outputs never go into Git: dataset licences forbid
-# redistribution, and large binaries belong in DVC.
-/data/*
+# redistribution, and large binaries belong in DVC. Inside data/, only DVC
+# pointer files, small reports and the README are tracked.
+/data/**
+!/data/**/
 !/data/README.md
+!/data/**/*.dvc
+!/data/**/.gitignore
+!/data/**/*.report.json
+!/data/processed/validation/*
+!/data/processed/audit/*
 /models/
 /runs/
 /wandb/
@@ -33,3 +40,8 @@ htmlcov/
 .DS_Store
 Thumbs.db
 *:Zone.Identifier
+
+# DVC
+/.dvc/cache/
+/.dvc/tmp/
+/.dvc/config.local

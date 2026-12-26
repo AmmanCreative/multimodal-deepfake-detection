@@ -3,8 +3,9 @@
 Detects AI-generated and manipulated images, video and audio, with a focus on
 data quality and on testing against generators and datasets the models have not seen.
 
-**Status:** Phase 1 of 10, dataset registry and ingestion. No model has been
-trained yet, so there are no results to report.
+**Status:** Phase 2 of 10, data validation, deduplication, leakage-safe splits
+and a shortcut audit. No detector has been trained yet, so there are no model
+results to report.
 
 ## Quick start
 
@@ -20,18 +21,19 @@ make check    # lint, type check and test
 ## Data
 
 ```bash
-uv run mdd registry                  # datasets, access status and licences
-uv run mdd ingest tiny_genimage      # build the manifest and report
+uv run mdd registry   # datasets, access status and licences
+make data             # ingest, validate, deduplicate, split and audit
 ```
 
-See [docs/manifest.md](docs/manifest.md) for the manifest columns and
+See [docs/data_pipeline.md](docs/data_pipeline.md) for the stages and DVC set-up,
+[docs/manifest.md](docs/manifest.md) for the manifest columns and
 [docs/dataset_cards/](docs/dataset_cards/) for each dataset.
 
 ## Roadmap
 
 - [x] 0. Foundation: environment, config, logging, tests, CI
 - [x] 1. Manifest, licence registry and ingestion
-- [ ] 2. Validation, deduplication, leakage-safe splits and DVC
+- [x] 2. Validation, deduplication, leakage-safe splits and DVC
 - [ ] 3. Image baseline and metrics
 - [ ] 4. CLIP detector, unseen-generator and bias tests
 - [ ] 5. Audio detectors

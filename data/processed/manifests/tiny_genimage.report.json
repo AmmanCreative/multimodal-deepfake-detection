@@ -1,0 +1,82 @@
+{
+  "dataset": "tiny_genimage",
+  "revision": "89c4fe9efd0ebc7ce5c7641ef57d578ccd639c69",
+  "started_at": "2026-12-26T12:45:42.647167+00:00",
+  "finished_at": "2026-12-26T12:45:43.116532+00:00",
+  "rows_read": 35000,
+  "records": 35000,
+  "rejected": 0,
+  "decode_failures": 0,
+  "by_split_and_label": {
+    "train/fake": 14000,
+    "train/real": 14000,
+    "validation/fake": 3500,
+    "validation/real": 3500
+  },
+  "by_generator": {
+    "ADM": 2500,
+    "BigGAN": 2500,
+    "GLIDE": 2500,
+    "Midjourney": 2500,
+    "SD15": 2500,
+    "VQDM": 2500,
+    "Wukong": 2500,
+    "none": 17500
+  },
+  "by_family": {
+    "gan": 2500,
+    "latent_diffusion": 5000,
+    "none": 17500,
+    "pixel_diffusion": 5000,
+    "proprietary": 2500,
+    "vq_diffusion": 2500
+  },
+  "empty_generator_classes": [
+    "SD14"
+  ],
+  "per_label": {
+    "fake": {
+      "count": 17500,
+      "formats": {
+        "PNG": 17500
+      },
+      "color_modes": {
+        "RGB": 15000,
+        "RGBA": 2500
+      },
+      "top_sizes": {
+        "256x256": 7500,
+        "512x512": 5001,
+        "128x128": 2500,
+        "1024x1024": 2499
+      },
+      "jpeg_quality": {
+        "count": 0
+      }
+    },
+    "real": {
+      "count": 17500,
+      "formats": {
+        "JPEG": 17500
+      },
+      "color_modes": {
+        "L": 280,
+        "RGB": 17220
+      },
+      "top_sizes": {
+        "500x375": 4360,
+        "500x333": 1502,
+        "375x500": 1347,
+        "333x500": 520,
+        "500x334": 415
+      },
+      "jpeg_quality": {
+        "count": 17500,
+        "min": 17.8,
+        "median": 96.0,
+        "max": 99.1
+      }
+    }
+  },
+  "rejection_examples": []
+}

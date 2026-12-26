@@ -1,0 +1,181 @@
+schema: '2.0'
+stages:
+  ingest_tiny_genimage:
+    cmd: uv run --no-sync mdd ingest tiny_genimage --force
+    deps:
+    - path: configs/datasets/registry.yaml
+      hash: md5
+      md5: fbd3b886c336d61a38f85340ec5c0aeb
+      size: 3498
+    - path: configs/generators.yaml
+      hash: md5
+      md5: 84f0a8b5253173594755be4a63622cdd
+      size: 1007
+    - path: data/raw/tiny_genimage
+      hash: md5
+      md5: 50321ac36950aa4f47eae2e3ae2b86a2.dir
+      size: 8359214214
+      nfiles: 63
+    - path: data/raw/tiny_genimage.revision
+      hash: md5
+      md5: 12f6d7e48b32c42ca02790f986078290
+      size: 41
+    - path: src/mdd/data/ingest
+      hash: md5
+      md5: e5ade24286005d1729473aadf29e2f3a.dir
+      size: 31361
+      nfiles: 6
+    - path: src/mdd/data/media.py
+      hash: md5
+      md5: 6041f41788e3fc10dda735168c3cc7a4
+      size: 2746
+    - path: src/mdd/data/schema.py
+      hash: md5
+      md5: e9a4da60a191e0b4bd6070dd27c6000b
+      size: 5275
+    outs:
+    - path: data/processed/manifests/tiny_genimage.parquet
+      hash: md5
+      md5: 2ab552c29c147cd5399297556bdd505a
+      size: 3282572
+    - path: data/processed/manifests/tiny_genimage.report.json
+      hash: md5
+      md5: 20c9f741975c9d8a88a3338496fcd474
+      size: 1645
+  validate_tiny_genimage:
+    cmd: uv run --no-sync mdd validate tiny_genimage
+    deps:
+    - path: data/processed/manifests/tiny_genimage.parquet
+      hash: md5
+      md5: 2ab552c29c147cd5399297556bdd505a
+      size: 3282572
+    - path: src/mdd/data/validate.py
+      hash: md5
+      md5: 4fd66939313b7e78156e05889d38670e
+      size: 7389
+    params:
+      configs/data.yaml:
+        validation:
+          min_samples_per_generator: 100
+          max_class_ratio: 1.5
+          shortcut_min_share: 0.005
+          shortcut_purity: 0.99
+    outs:
+    - path: data/processed/validation/tiny_genimage.json
+      hash: md5
+      md5: b54ec3414416d3993ecdbe95e9a3cf6d
+      size: 5524
+    - path: data/processed/validation/tiny_genimage.md
+      hash: md5
+      md5: 5a53e1a67ab7e143019a078421c138a6
+      size: 1311
+  dedup_tiny_genimage:
+    cmd: uv run --no-sync mdd dedup tiny_genimage
+    deps:
+    - path: data/processed/manifests/tiny_genimage.parquet
+      hash: md5
+      md5: 2ab552c29c147cd5399297556bdd505a
+      size: 3282572
+    - path: data/raw/tiny_genimage
+      hash: md5
+      md5: 50321ac36950aa4f47eae2e3ae2b86a2.dir
+      size: 8359214214
+      nfiles: 63
+    - path: src/mdd/data/dedup.py
+      hash: md5
+      md5: afc38f4f689adc5154ac4ec0974a1eaf
+      size: 6159
+    - path: src/mdd/data/hashing.py
+      hash: md5
+      md5: fc2a9bf224a10ec19209ac9fab62266f
+      size: 2585
+    params:
+      configs/data.yaml:
+        dedup:
+          phash_max_distance: 4
+          warn_group_size: 50
+    outs:
+    - path: data/processed/dedup/tiny_genimage.groups.parquet
+      hash: md5
+      md5: 7fbf78c58d79ee65eafd2b928f284511
+      size: 427018
+    - path: data/processed/dedup/tiny_genimage.hashes.parquet
+      hash: md5
+      md5: d844e9942f7f38d5815a8f653be1535e
+      size: 561123
+    - path: data/processed/dedup/tiny_genimage.report.json
+      hash: md5
+      md5: 1505eda2f19917e1b973ba8c71c63639
+      size: 4768
+  split_tiny_genimage:
+    cmd: uv run --no-sync mdd split tiny_genimage
+    deps:
+    - path: data/processed/dedup/tiny_genimage.groups.parquet
+      hash: md5
+      md5: 7fbf78c58d79ee65eafd2b928f284511
+      size: 427018
+    - path: data/processed/manifests/tiny_genimage.parquet
+      hash: md5
+      md5: 2ab552c29c147cd5399297556bdd505a
+      size: 3282572
+    - path: src/mdd/data/splits.py
+      hash: md5
+      md5: 3ca51094096faac9006f5df9aade1818
+      size: 6033
+    params:
+      configs/base.yaml:
+        seed: 42
+      configs/data.yaml:
+        split:
+          val_fraction: 0.15
+          test_source_splits:
+          - validation
+          - test
+    outs:
+    - path: data/processed/splits/tiny_genimage.parquet
+      hash: md5
+      md5: bcb8b46212e3384fb79b11c26894ce48
+      size: 432915
+    - path: data/processed/splits/tiny_genimage.report.json
+      hash: md5
+      md5: ed8a698c834748f605db831789deef0b
+      size: 1061
+  audit_tiny_genimage:
+    cmd: uv run --no-sync mdd audit tiny_genimage
+    deps:
+    - path: data/processed/manifests/tiny_genimage.parquet
+      hash: md5
+      md5: 2ab552c29c147cd5399297556bdd505a
+      size: 3282572
+    - path: data/processed/splits/tiny_genimage.parquet
+      hash: md5
+      md5: bcb8b46212e3384fb79b11c26894ce48
+      size: 432915
+    - path: data/raw/tiny_genimage
+      hash: md5
+      md5: 50321ac36950aa4f47eae2e3ae2b86a2.dir
+      size: 8359214214
+      nfiles: 63
+    - path: src/mdd/evaluation/shortcuts.py
+      hash: md5
+      md5: 5a8bd6613d20219035dea0eb218bf507
+      size: 3131
+    - path: src/mdd/preprocessing/image.py
+      hash: md5
+      md5: 046069d0a47fc878adcacc352b2d5f1c
+      size: 3527
+    params:
+      configs/base.yaml:
+        seed: 42
+      configs/data.yaml:
+        audit:
+          processed_samples_per_split: 2000
+        preprocess:
+          crop_size: 224
+          jpeg_quality_min: 65
+          jpeg_quality_max: 95
+    outs:
+    - path: data/processed/audit/tiny_genimage.shortcuts.json
+      hash: md5
+      md5: 1f80926384c97f562a22c4f4d80b44f1
+      size: 1847

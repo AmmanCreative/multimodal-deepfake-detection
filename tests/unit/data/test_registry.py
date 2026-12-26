@@ -13,7 +13,7 @@ def test_shipped_registry_is_valid() -> None:
 
 def test_dataset_without_access_is_refused() -> None:
     with pytest.raises(AccessError, match="requested"):
-        load_registry().require_available("faceforensics_pp")
+        load_registry().require_available("celeb_df_v2")
 
 
 def test_unknown_dataset_is_refused() -> None:

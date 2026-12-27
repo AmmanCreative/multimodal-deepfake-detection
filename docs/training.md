@@ -84,6 +84,34 @@ The probe tries five regularisation strengths and keeps the one with the best
 validation AUC; with a family held out, validation contains only seen
 generators, so nothing about the unseen family leaks into that choice.
 
+## Robustness: damaged test images
+
+```bash
+uv run mdd features tiny_genimage --augment-train      # degraded copies of train images
+uv run mdd probe tiny_genimage --augmented             # probe trained on clean + degraded
+uv run mdd robustness tiny_genimage runs/<clean probe> runs/<augmented probe>
+```
+
+Every test image is damaged at each level below, before the normal
+preprocessing. Embeddings of the damaged images are cached per level, so later
+runs and extra probes are fast.
+
+| Kind | Levels | Used in training augmentation? |
+|---|---|---|
+| JPEG | quality 90, 70, 50, 30 | Yes (random quality 30-95) |
+| Resize | scale 0.75, 0.5, 0.25 | Yes (random scale 0.25-1) |
+| Blur | Gaussian sigma 1, 2, 3 | Yes (random sigma 0.5-3) |
+| Noise | std 5, 10, 20 | **No**: tests damage the model never saw |
+| Social | scale 0.5, then JPEG 60 | Its parts, not the combination |
+
+Augmentation applies each kind with probability 0.5, fixed per image, as one
+extra degraded copy of each training image. Validation and test stay clean for
+choosing alpha and the threshold. Recall and false-positive rate under damage
+use the threshold frozen on clean validation, as a deployed detector would.
+
+Each probe run saves its classifier as `probe.npz` (weights, intercept,
+threshold), plain numbers with no pickle, for the API to load.
+
 ## What one run produces
 
 | File in `runs/<date>-<name>/` | Contents |

@@ -10,6 +10,7 @@ from torch.utils.data import DataLoader, Dataset
 from mdd.data.settings import PreprocessSettings
 from mdd.models.image import IMAGENET_MEAN, IMAGENET_STD
 from mdd.preprocessing.image import preprocess, sample_rng
+from mdd.preprocessing.perturb import Perturb
 
 
 class ImageDataset(Dataset[tuple[torch.Tensor, torch.Tensor, int]]):  # type: ignore[misc]
@@ -29,7 +30,9 @@ class ImageDataset(Dataset[tuple[torch.Tensor, torch.Tensor, int]]):  # type: ig
         train: bool,
         mean: tuple[float, float, float] = IMAGENET_MEAN,
         std: tuple[float, float, float] = IMAGENET_STD,
+        perturb: Perturb | None = None,
     ) -> None:
+        self.perturb = perturb
         self.rows = rows
         self.mean = torch.tensor(mean).view(3, 1, 1)
         self.std = torch.tensor(std).view(3, 1, 1)
@@ -48,6 +51,8 @@ class ImageDataset(Dataset[tuple[torch.Tensor, torch.Tensor, int]]):  # type: ig
     def __getitem__(self, index: int) -> tuple[torch.Tensor, torch.Tensor, int]:
         row = self.rows[index]
         data = (self.data_root / row["path"]).read_bytes()
+        if self.perturb is not None:
+            data = self.perturb(data, row["sample_id"])
         if self.train:
             rng = np.random.default_rng((self.seed, self.epoch, index))
         else:

@@ -18,8 +18,11 @@ leave-one-family-out table tests that claim on this benchmark.
 
 ## Results
 
-Not yet measured. Paste the table from `runs/lofo_clip_vitl14.md` and compare
-each held-out family with the ResNet-50 hold-out runs.
+Unseen-generator results: see `docs/results_unseen.md` and
+`docs/results_clip_lofo.md`. Robustness: not yet measured; paste the table from
+`mdd robustness` here, for the clean and augmented probes.
+
+The trained classifier is saved as `probe.npz` in its run folder.
 
 ## Known limitations
 

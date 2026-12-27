@@ -102,3 +102,32 @@ stages:
       - data/interim/tiny_genimage/images:
           cache: false
       - data/processed/index/tiny_genimage.parquet
+
+  features_tiny_genimage:
+    cmd: uv run --no-sync mdd features tiny_genimage
+    deps:
+      - data/processed/index/tiny_genimage.parquet
+      - src/mdd/models/clip_probe.py
+      - src/mdd/preprocessing/image.py
+    params:
+      - configs/base.yaml:
+          - seed
+      - configs/data.yaml:
+          - preprocess
+    outs:
+      - data/processed/features/tiny_genimage.clip_vitl14.npz
+
+  features_aug_tiny_genimage:
+    cmd: uv run --no-sync mdd features tiny_genimage --augment-train
+    deps:
+      - data/processed/index/tiny_genimage.parquet
+      - src/mdd/models/clip_probe.py
+      - src/mdd/preprocessing/image.py
+      - src/mdd/preprocessing/perturb.py
+    params:
+      - configs/base.yaml:
+          - seed
+      - configs/data.yaml:
+          - preprocess
+    outs:
+      - data/processed/features/tiny_genimage.clip_vitl14_aug.npz

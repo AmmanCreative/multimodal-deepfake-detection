@@ -85,6 +85,65 @@ def test_probe_with_and_without_holdout(prepared: StagePaths, tmp_path: Path) ->
     assert "0." in table and "*" in table.splitlines()[3]
 
 
+def test_saved_probe_reproduces_scores_and_robustness_runs(
+    prepared: StagePaths,  # noqa: F811
+    tmp_path: Path,
+) -> None:
+    import json
+
+    import numpy as np
+
+    from mdd.evaluation.robustness import run_robustness
+    from mdd.preprocessing.perturb import Level
+
+    for augment in (False, True):
+        clip_probe.extract_features(
+            prepared,
+            "clip_vitl14",
+            SETTINGS.preprocess,
+            0,
+            batch_size=8,
+            num_workers=0,
+            loader_fn=tiny_clip,
+            augment_train=augment,
+        )
+    runs = tmp_path / "runs"
+    plain_dir, _ = clip_probe.run_probe(prepared, "clip_vitl14", (), runs, 0, tmp_path, 20)
+    aug_dir, aug = clip_probe.run_probe(
+        prepared, "clip_vitl14", (), runs, 0, tmp_path, 20, augmented=True
+    )
+    assert aug["augmented"] is True and "_aug" in aug_dir.name
+
+    # The saved weights give exactly the scores the run reported.
+    ids, embeddings, _ = clip_probe.load_features(clip_probe.features_path(prepared, "clip_vitl14"))
+    probe = clip_probe.LinearProbe(plain_dir / "probe.npz")
+    predictions = json.loads((plain_dir / "results.json").read_text())
+    from mdd.utils.io import read_parquet_rows
+
+    predictions_rows = read_parquet_rows(plain_dir / "predictions.parquet")
+    saved = [r for r in predictions_rows if r["split"] == "test"]
+    recomputed = probe.score(embeddings[[ids[r["sample_id"]] for r in saved]])
+    assert np.allclose(recomputed, [r["score"] for r in saved], atol=1e-6)
+    assert probe.threshold == predictions["threshold"]["value"]
+
+    table, report = run_robustness(
+        prepared,
+        [plain_dir, aug_dir],
+        tmp_path / "out",
+        0,
+        batch_size=8,
+        num_workers=0,
+        loader_fn=tiny_clip,
+        levels=(Level("jpeg", 50), Level("noise", 10)),
+    )
+    assert set(report["results"]) == {"clean", "jpeg_50", "noise_10"}
+    assert set(report["results"]["clean"]) == {plain_dir.name, aug_dir.name}
+    assert "| jpeg_50 |" in table.read_text()
+    # A second run reuses the cached damaged-image features.
+    cached = list((prepared.data_root / "processed" / "features" / "robustness").glob("*.npz"))
+    assert len(cached) == 2
+
+
 def test_probe_needs_features(prepared: StagePaths, tmp_path: Path) -> None:  # noqa: F811
     with pytest.raises(StageError, match="mdd features"):
         clip_probe.run_probe(prepared, "clip_vitl14", (), tmp_path, 0, tmp_path)

@@ -227,7 +227,13 @@ def _features(config: AppConfig, args: argparse.Namespace) -> int:
     settings = load_data_settings(args.data_config)
     paths = StagePaths(config.paths.data_dir, args.dataset)
     path = extract_features(
-        paths, args.model, settings.preprocess, config.seed, args.batch_size, args.workers
+        paths,
+        args.model,
+        settings.preprocess,
+        config.seed,
+        args.batch_size,
+        args.workers,
+        augment_train=args.augment_train,
     )
     print(f"Features: {path}")
     return 0
@@ -246,7 +252,13 @@ def _probe(config: AppConfig, args: argparse.Namespace) -> int:
     run_dirs = []
     for holdout in plans:
         run_dir, results = run_probe(
-            paths, args.model, holdout, config.paths.runs_dir, config.seed, PROJECT_ROOT
+            paths,
+            args.model,
+            holdout,
+            config.paths.runs_dir,
+            config.seed,
+            PROJECT_ROOT,
+            augmented=args.augmented,
         )
         unseen = results["by_seen"].get("unseen")
         print(
@@ -262,6 +274,18 @@ def _probe(config: AppConfig, args: argparse.Namespace) -> int:
         print(f"\n{table}\nTable saved to {output}")
     else:
         print(f"\nFull results: {run_dirs[0] / 'results.md'}")
+    return 0
+
+
+def _robustness(config: AppConfig, args: argparse.Namespace) -> int:
+    from mdd.evaluation.robustness import run_robustness
+
+    paths = StagePaths(config.paths.data_dir, args.dataset)
+    table_path, _ = run_robustness(
+        paths, args.probe_dirs, config.paths.runs_dir, config.seed, args.batch_size, args.workers
+    )
+    print(table_path.read_text(encoding="utf-8"))
+    print(f"Saved to {table_path}")
     return 0
 
 
@@ -344,16 +368,32 @@ def _build_parser() -> argparse.ArgumentParser:
     features.add_argument("--data-config", type=Path, default=DEFAULT_DATA_CONFIG)
     features.add_argument("--batch-size", type=int, default=64)
     features.add_argument("--workers", type=int, default=DEFAULT_WORKERS)
+    features.add_argument(
+        "--augment-train",
+        action="store_true",
+        help="embed one degraded copy of each training image, for the augmented probe",
+    )
 
     probe = commands.add_parser("probe", help="fit a linear classifier on saved features")
     probe.add_argument("dataset", choices=sorted(INGESTERS))
     probe.add_argument("--model", default="clip_vitl14", choices=["clip_vitl14"])
     probe.add_argument("--holdout-family", action="append")
     probe.add_argument(
+        "--augmented",
+        action="store_true",
+        help="also train on degraded copies (needs 'mdd features --augment-train')",
+    )
+    probe.add_argument(
         "--leave-one-family-out",
         action="store_true",
         help="one run with nothing held out, then one run per held-out family",
     )
+
+    robust = commands.add_parser("robustness", help="score probes on damaged test images")
+    robust.add_argument("dataset", choices=sorted(INGESTERS))
+    robust.add_argument("probe_dirs", type=Path, nargs="+", help="probe run folders")
+    robust.add_argument("--batch-size", type=int, default=64)
+    robust.add_argument("--workers", type=int, default=DEFAULT_WORKERS)
 
     compare = commands.add_parser("compare", help="per-generator table across runs")
     compare.add_argument("run_dirs", type=Path, nargs="+")
@@ -388,6 +428,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _probe(config, args)
         if args.command == "compare":
             return _compare(args)
+        if args.command == "robustness":
+            return _robustness(config, args)
         return _doctor(config)
     except MDDError as exc:
         print(f"error: {exc}", file=sys.stderr)

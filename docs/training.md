@@ -112,6 +112,42 @@ use the threshold frozen on clean validation, as a deployed detector would.
 Each probe run saves its classifier as `probe.npz` (weights, intercept,
 threshold), plain numbers with no pickle, for the API to load.
 
+## Image detector v2: several views, newer generators
+
+Version 1 did well on its own benchmark but failed on a first try with phone
+photos and ChatGPT images (3 of 6 correct). It had seen only ImageNet photos and
+older generators, and it looked only at the centre 224x224 pixels.
+
+```bash
+uv run mdd image-v2 --openfake-dir /mnt/d/datasets/openfake --old-run runs/<v1 probe>
+```
+
+Version 2 keeps CLIP frozen and changes three things:
+
+- **Data:** OpenFake (newer generators; LAION and Pexels photos) plus part of
+  Tiny GenImage. Each training image also gets one degraded copy.
+- **Views:** five crops and the whole image, after shrinking the shorter side to
+  at most 512 pixels. Validation decides between crops, whole image or both.
+- **Blur check:** images less sharp than 99% of validation images are reported
+  as inconclusive by `mdd predict`.
+
+Tests are OpenFake `core/test`, OpenFake `reddit/test` and Tiny GenImage test,
+each scored by both versions. Training images that nearly match a test image are
+removed. The table also shows how well image size and file format alone predict
+the label, which is the shortcut a detector must beat. Reddit labels come from
+the dataset authors, and some may be wrong.
+
+## Try your own images
+
+```bash
+uv run mdd predict my_photo.jpg folder_of_images/ --run runs/<probe run>
+```
+
+Each file goes through the evaluation preprocessing and gets a score, a verdict
+at the frozen threshold, and warnings. Only a 224x224 centre crop is checked, so
+images much larger than the training data (shorter side above 1024 pixels) get
+a warning. The model detects fully AI-generated images, not face swaps or edits.
+
 ## What one run produces
 
 | File in `runs/<date>-<name>/` | Contents |

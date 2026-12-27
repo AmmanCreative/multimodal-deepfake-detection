@@ -93,3 +93,17 @@ datasets:
     access_method: aws
     status: not_requested
     role: cross-dataset test only (optional)
+
+  - id: openfake
+    name: OpenFake
+    modality: image
+    source_url: https://huggingface.co/datasets/ComplexDataLab/OpenFake
+    licence: CC BY-NC 4.0 (as stated on the Hugging Face dataset card)
+    commercial_use: "no"
+    redistribution: no media in this repository
+    access_method: open
+    status: available
+    role: train and test (image, newer generators)
+    notes: >-
+      Pinned revision d55c35d7425ae688a161c5026000352e0e91d331. We train on files
+      from its validation split and test on files from core/test and reddit/test.

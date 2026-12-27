@@ -289,6 +289,38 @@ def _robustness(config: AppConfig, args: argparse.Namespace) -> int:
     return 0
 
 
+def _image_v2(config: AppConfig, args: argparse.Namespace) -> int:
+    from mdd.models.multiview import extract_all, find_sources, train_detector
+
+    load_registry().require_available("openfake")
+    legacy = load_data_settings(DEFAULT_DATA_CONFIG).preprocess
+    data_root = config.paths.data_dir
+    sources = find_sources(
+        args.openfake_dir, StagePaths(data_root, "tiny_genimage"), config.seed, args.limit
+    )
+    print("Sources: " + ", ".join(f"{s.name} ({s.role})" for s in sources))
+    files = extract_all(sources, data_root, config.seed, args.limit, legacy, args.workers)
+    run_dir, _ = train_detector(
+        files, args.old_run, config.paths.runs_dir, config.seed, PROJECT_ROOT
+    )
+    print("\n" + (run_dir / "results.md").read_text(encoding="utf-8"))
+    print(f"Run folder: {run_dir}")
+    return 0
+
+
+def _predict(config: AppConfig, args: argparse.Namespace) -> int:
+    from mdd.inference.image import predict_images
+
+    predictions, threshold = predict_images(args.images, args.run, config.paths.data_dir)
+    print(f"\nScore: 0 = real, 1 = AI-generated. Threshold: {threshold:.3f}\n")
+    for item in predictions:
+        score = "  -  " if item.score is None else f"{item.score:.3f}"
+        print(f"{score}  {item.verdict:<13} {item.path.name}")
+        for warning in item.warnings:
+            print(f"       warning: {warning}")
+    return 0
+
+
 def _compare(args: argparse.Namespace) -> int:
     from mdd.evaluation.compare import comparison_table
 
@@ -395,6 +427,20 @@ def _build_parser() -> argparse.ArgumentParser:
     robust.add_argument("--batch-size", type=int, default=64)
     robust.add_argument("--workers", type=int, default=DEFAULT_WORKERS)
 
+    v2 = commands.add_parser(
+        "image-v2", help="train the multi-view image detector on OpenFake and Tiny GenImage"
+    )
+    v2.add_argument("--openfake-dir", type=Path, required=True)
+    v2.add_argument("--old-run", type=Path, required=True, help="v1 probe run, to compare with")
+    v2.add_argument("--limit", type=int, default=4000, help="most images to use per source file")
+    v2.add_argument("--workers", type=int, default=3)
+
+    predict = commands.add_parser("predict", help="score your own image files")
+    predict.add_argument("images", type=Path, nargs="+", help="image files or folders")
+    predict.add_argument(
+        "--run", type=Path, required=True, help="run folder with probe.npz or detector.npz"
+    )
+
     compare = commands.add_parser("compare", help="per-generator table across runs")
     compare.add_argument("run_dirs", type=Path, nargs="+")
     compare.add_argument("--output", type=Path, help="also save the table to this file")
@@ -428,6 +474,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _probe(config, args)
         if args.command == "compare":
             return _compare(args)
+        if args.command == "image-v2":
+            return _image_v2(config, args)
+        if args.command == "predict":
+            return _predict(config, args)
         if args.command == "robustness":
             return _robustness(config, args)
         return _doctor(config)

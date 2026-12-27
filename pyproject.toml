@@ -21,6 +21,7 @@ ml = [
     "torch>=2.8",
     "torchaudio>=2.8",
     "torchvision>=0.23",
+    "transformers>=5.0",
     "wandb>=0.21",
 ]
 
@@ -62,7 +63,7 @@ files = ["src"]
 strict = true
 
 [[tool.mypy.overrides]]
-module = ["torch", "torch.*", "torchvision", "torchvision.*", "wandb", "wandb.*", "pyarrow", "pyarrow.*", "sklearn", "sklearn.*"]
+module = ["transformers", "transformers.*", "torch", "torch.*", "torchvision", "torchvision.*", "wandb", "wandb.*", "pyarrow", "pyarrow.*", "sklearn", "sklearn.*"]
 ignore_missing_imports = true
 follow_imports = "skip"
 

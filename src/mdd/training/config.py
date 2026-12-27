@@ -24,6 +24,9 @@ class DataLoaderSettings(_Section):
     num_workers: int = Field(default=4, ge=0)
     max_train_samples: int | None = Field(default=None, ge=2)
     max_eval_samples: int | None = Field(default=None, ge=2)
+    # Generator families removed from train and val (test keeps them), to measure
+    # how well the detector handles generators it has never seen.
+    holdout_families: tuple[str, ...] = ()
 
 
 class OptimisationSettings(_Section):

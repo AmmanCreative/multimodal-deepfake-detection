@@ -3,8 +3,8 @@
 Detects AI-generated and manipulated images, video and audio, with a focus on
 data quality and on testing against generators and datasets the models have not seen.
 
-**Status:** Phase 3 of 10, image baseline and evaluation. Results are reported
-only after a full run has been measured; none are recorded yet.
+**Status:** Phase 4 of 10, generalisation to unseen generators. Measured image
+results are in [docs/model_cards/](docs/model_cards/).
 
 ## Quick start
 
@@ -42,7 +42,7 @@ See [docs/training.md](docs/training.md) for run outputs and evaluation rules,
 - [x] 1. Manifest, licence registry and ingestion
 - [x] 2. Validation, deduplication, leakage-safe splits and DVC
 - [x] 3. Image baseline and metrics
-- [ ] 4. CLIP detector, unseen-generator and bias tests
+- [x] 4. CLIP detector, unseen-generator and bias tests
 - [ ] 5. Audio detectors
 - [ ] 6. Face and video detectors
 - [ ] 7. Calibration and audio-video fusion

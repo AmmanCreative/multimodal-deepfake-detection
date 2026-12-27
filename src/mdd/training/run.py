@@ -49,14 +49,36 @@ def load_index(paths: StagePaths) -> dict[str, list[dict[str, Any]]]:
     return {split: [r for r in rows if r["split"] == split] for split in ("train", "val", "test")}
 
 
+def remove_families(rows: list[dict[str, Any]], families: tuple[str, ...]) -> list[dict[str, Any]]:
+    """Drop fakes from the given generator families; real images are kept."""
+    return [r for r in rows if r["generator_family"] not in families]
+
+
+def check_families(index: dict[str, list[dict[str, Any]]], families: tuple[str, ...]) -> None:
+    known = {r["generator_family"] for rows in index.values() for r in rows if r["label"] == "fake"}
+    unknown = sorted(set(families) - known)
+    if unknown:
+        raise StageError(f"Unknown generator families {unknown}; choose from {sorted(known)}")
+
+
 def select_rows(
     paths: StagePaths, config: TrainConfig, seed: int
 ) -> dict[str, list[dict[str, Any]]]:
-    """Index rows per split, cut to the configured limits for quick runs."""
+    """Index rows per split, cut to the configured limits for quick runs.
+
+    Held-out families are removed from train and val only, so test still holds
+    them and measures performance on generators never seen during training.
+    """
     index = load_index(paths)
+    holdout = config.data.holdout_families
+    check_families(index, holdout)
     return {
-        "train": subsample(index["train"], config.data.max_train_samples, seed),
-        "val": subsample(index["val"], config.data.max_eval_samples, seed),
+        "train": subsample(
+            remove_families(index["train"], holdout), config.data.max_train_samples, seed
+        ),
+        "val": subsample(
+            remove_families(index["val"], holdout), config.data.max_eval_samples, seed
+        ),
         "test": subsample(index["test"], config.data.max_eval_samples, seed),
     }
 

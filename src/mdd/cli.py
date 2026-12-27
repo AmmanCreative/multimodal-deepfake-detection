@@ -167,6 +167,15 @@ def _train(config: AppConfig, args: argparse.Namespace) -> int:
     if loaded:
         print(f"Loaded from .env: {', '.join(loaded)}")
     train_config = load_train_config(args.train_config)
+    seed = config.seed if args.seed is None else args.seed
+    if args.holdout_family or args.seed is not None:
+        data = train_config.data.model_copy(
+            update={"holdout_families": tuple(args.holdout_family or ())}
+        )
+        name = train_config.name + "".join(f"_holdout-{f}" for f in args.holdout_family or ())
+        if args.seed is not None:
+            name += f"_seed{args.seed}"
+        train_config = train_config.model_copy(update={"data": data, "name": name})
     if args.wandb_mode or args.epochs or args.max_train_samples or args.max_eval_samples:
         updates: dict[str, object] = {}
         if args.epochs:
@@ -174,10 +183,10 @@ def _train(config: AppConfig, args: argparse.Namespace) -> int:
                 update={"epochs": args.epochs}
             )
         if args.max_train_samples or args.max_eval_samples:
-            data = train_config.data.model_dump()
-            data["max_train_samples"] = args.max_train_samples or data["max_train_samples"]
-            data["max_eval_samples"] = args.max_eval_samples or data["max_eval_samples"]
-            updates["data"] = type(train_config.data).model_validate(data)
+            limits = train_config.data.model_dump(mode="json")
+            limits["max_train_samples"] = args.max_train_samples or limits["max_train_samples"]
+            limits["max_eval_samples"] = args.max_eval_samples or limits["max_eval_samples"]
+            updates["data"] = type(train_config.data).model_validate(limits)
         if args.wandb_mode:
             updates["tracking"] = train_config.tracking.model_copy(
                 update={"wandb_mode": args.wandb_mode}
@@ -190,7 +199,7 @@ def _train(config: AppConfig, args: argparse.Namespace) -> int:
         load_data_settings(args.data_config),
         paths,
         config.paths.runs_dir,
-        config.seed,
+        seed,
         PROJECT_ROOT,
         resume=args.resume,
     )
@@ -209,6 +218,61 @@ def _print_results(results: dict[str, object], run_dir: Path) -> int:
     for metric in ("auc", "eer", "accuracy", "f1", "precision", "recall"):
         print(f"  {metric:<10} {describe(test, metric)}")
     print(f"\nFull results: {run_dir / 'results.md'}")
+    return 0
+
+
+def _features(config: AppConfig, args: argparse.Namespace) -> int:
+    from mdd.models.clip_probe import extract_features
+
+    settings = load_data_settings(args.data_config)
+    paths = StagePaths(config.paths.data_dir, args.dataset)
+    path = extract_features(
+        paths, args.model, settings.preprocess, config.seed, args.batch_size, args.workers
+    )
+    print(f"Features: {path}")
+    return 0
+
+
+def _probe(config: AppConfig, args: argparse.Namespace) -> int:
+    from mdd.evaluation.compare import comparison_table
+    from mdd.evaluation.metrics import describe
+    from mdd.models.clip_probe import fake_families, run_probe
+
+    paths = StagePaths(config.paths.data_dir, args.dataset)
+    if args.leave_one_family_out:
+        plans = [(), *((family,) for family in fake_families(paths))]
+    else:
+        plans = [tuple(args.holdout_family or ())]
+    run_dirs = []
+    for holdout in plans:
+        run_dir, results = run_probe(
+            paths, args.model, holdout, config.paths.runs_dir, config.seed, PROJECT_ROOT
+        )
+        unseen = results["by_seen"].get("unseen")
+        print(
+            f"held out {', '.join(holdout) or 'none':<18} test AUC "
+            f"{describe(results['test'], 'auc')}"
+            + (f"   unseen AUC {describe(unseen, 'auc')}" if unseen else "")
+        )
+        run_dirs.append(run_dir)
+    if len(run_dirs) > 1:
+        table = comparison_table(run_dirs)
+        output = config.paths.runs_dir / f"lofo_{args.model}.md"
+        output.write_text(table, encoding="utf-8")
+        print(f"\n{table}\nTable saved to {output}")
+    else:
+        print(f"\nFull results: {run_dirs[0] / 'results.md'}")
+    return 0
+
+
+def _compare(args: argparse.Namespace) -> int:
+    from mdd.evaluation.compare import comparison_table
+
+    table = comparison_table(args.run_dirs)
+    print(table)
+    if args.output:
+        args.output.write_text(table, encoding="utf-8")
+        print(f"Saved to {args.output}")
     return 0
 
 
@@ -267,6 +331,33 @@ def _build_parser() -> argparse.ArgumentParser:
     train.add_argument("--wandb-mode", choices=["online", "offline", "disabled"])
     train.add_argument("--resume", type=Path, help="run folder to continue from last.pt")
     train.add_argument("--no-evaluate", action="store_true", help="skip test evaluation")
+    train.add_argument("--seed", type=int, help="override the seed (adds _seedN to the name)")
+    train.add_argument(
+        "--holdout-family",
+        action="append",
+        help="remove this generator family from train and val; repeat for several",
+    )
+
+    features = commands.add_parser("features", help="extract frozen CLIP features once")
+    features.add_argument("dataset", choices=sorted(INGESTERS))
+    features.add_argument("--model", default="clip_vitl14", choices=["clip_vitl14"])
+    features.add_argument("--data-config", type=Path, default=DEFAULT_DATA_CONFIG)
+    features.add_argument("--batch-size", type=int, default=64)
+    features.add_argument("--workers", type=int, default=DEFAULT_WORKERS)
+
+    probe = commands.add_parser("probe", help="fit a linear classifier on saved features")
+    probe.add_argument("dataset", choices=sorted(INGESTERS))
+    probe.add_argument("--model", default="clip_vitl14", choices=["clip_vitl14"])
+    probe.add_argument("--holdout-family", action="append")
+    probe.add_argument(
+        "--leave-one-family-out",
+        action="store_true",
+        help="one run with nothing held out, then one run per held-out family",
+    )
+
+    compare = commands.add_parser("compare", help="per-generator table across runs")
+    compare.add_argument("run_dirs", type=Path, nargs="+")
+    compare.add_argument("--output", type=Path, help="also save the table to this file")
 
     evaluate = commands.add_parser("evaluate", help="score a finished run on val and test")
     evaluate.add_argument("run_dir", type=Path)
@@ -291,6 +382,12 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _train(config, args)
         if args.command == "evaluate":
             return _evaluate(config, args)
+        if args.command == "features":
+            return _features(config, args)
+        if args.command == "probe":
+            return _probe(config, args)
+        if args.command == "compare":
+            return _compare(args)
         return _doctor(config)
     except MDDError as exc:
         print(f"error: {exc}", file=sys.stderr)

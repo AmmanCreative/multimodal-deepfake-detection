@@ -11,9 +11,6 @@ from mdd.data.settings import PreprocessSettings
 from mdd.models.image import IMAGENET_MEAN, IMAGENET_STD
 from mdd.preprocessing.image import preprocess, sample_rng
 
-_MEAN = torch.tensor(IMAGENET_MEAN).view(3, 1, 1)
-_STD = torch.tensor(IMAGENET_STD).view(3, 1, 1)
-
 
 class ImageDataset(Dataset[tuple[torch.Tensor, torch.Tensor, int]]):  # type: ignore[misc]
     """Returns (normalised image, label as float, row index).
@@ -30,8 +27,12 @@ class ImageDataset(Dataset[tuple[torch.Tensor, torch.Tensor, int]]):  # type: ig
         settings: PreprocessSettings,
         seed: int,
         train: bool,
+        mean: tuple[float, float, float] = IMAGENET_MEAN,
+        std: tuple[float, float, float] = IMAGENET_STD,
     ) -> None:
         self.rows = rows
+        self.mean = torch.tensor(mean).view(3, 1, 1)
+        self.std = torch.tensor(std).view(3, 1, 1)
         self.data_root = data_root
         self.settings = settings
         self.seed = seed
@@ -56,7 +57,7 @@ class ImageDataset(Dataset[tuple[torch.Tensor, torch.Tensor, int]]):  # type: ig
             image = image[:, ::-1]
         tensor = torch.from_numpy(np.ascontiguousarray(image)).permute(2, 0, 1).float() / 255
         label = torch.tensor(float(row["label"] == "fake"))
-        return (tensor - _MEAN) / _STD, label, index
+        return (tensor - self.mean) / self.std, label, index
 
 
 def make_loader(

@@ -51,6 +51,39 @@ materialised. Compare A and B per generator: if A is much better than B on the
 generators whose file size stands out in the audit, A was probably using the
 zoom-level shortcut.
 
+## Unseen generators (Phase 4)
+
+A detector that only works on generators it was trained on is of little use, so
+whole **generator families** are held out of train and validation. Test still
+contains them, and results mark each generator as seen or not seen.
+
+| Family | Generators |
+|---|---|
+| `pixel_diffusion` | ADM, GLIDE |
+| `latent_diffusion` | SD15, Wukong |
+| `vq_diffusion` | VQDM |
+| `gan` | BigGAN |
+| `proprietary` | Midjourney |
+
+```bash
+# Fine-tuned ResNet-50 with one family held out (about 10 minutes each)
+uv run mdd train configs/train/image_resnet50.yaml --holdout-family latent_diffusion
+
+# Frozen CLIP ViT-L/14: extract features once, then every hold-out in seconds
+uv run mdd features tiny_genimage
+uv run mdd probe tiny_genimage --leave-one-family-out
+
+# Repeat a run with another seed
+uv run mdd train configs/train/image_resnet50.yaml --seed 1
+
+# One table across runs, held-out generators marked *
+uv run mdd compare runs/<run A> runs/<run B> --output docs/results_table.md
+```
+
+The probe tries five regularisation strengths and keeps the one with the best
+validation AUC; with a family held out, validation contains only seen
+generators, so nothing about the unseen family leaks into that choice.
+
 ## What one run produces
 
 | File in `runs/<date>-<name>/` | Contents |

@@ -31,6 +31,8 @@ from mdd.utils.environment import Status, run_checks
 from mdd.utils.logging import setup_logging
 
 INGESTERS = {tiny_genimage.DATASET_ID: tiny_genimage}
+FACE_DATASET = "faceforensics_pp"
+FEATURE_DATASETS = sorted([*INGESTERS, FACE_DATASET])
 DEFAULT_WORKERS = max(1, min(4, (os.cpu_count() or 2) - 1))
 
 
@@ -170,7 +172,9 @@ def _train(config: AppConfig, args: argparse.Namespace) -> int:
     seed = config.seed if args.seed is None else args.seed
     if args.holdout_family or args.seed is not None:
         data = train_config.data.model_copy(
-            update={"holdout_families": tuple(args.holdout_family or ())}
+            update={
+                "holdout_families": tuple(args.holdout_family or train_config.data.holdout_families)
+            }
         )
         name = train_config.name + "".join(f"_holdout-{f}" for f in args.holdout_family or ())
         if args.seed is not None:
@@ -308,6 +312,46 @@ def _image_v2(config: AppConfig, args: argparse.Namespace) -> int:
     return 0
 
 
+def _faces(config: AppConfig, args: argparse.Namespace) -> int:
+    from mdd.data.ingest.faceforensics import prepare_faces
+
+    load_registry().require_available(FACE_DATASET)
+    paths = StagePaths(config.paths.data_dir, FACE_DATASET)
+    report = prepare_faces(
+        args.ff_dir, paths, config.seed, args.frames, args.train_fakes_per_method, args.workers
+    )
+    print(f"\nVideos used: {report['videos']}")
+    print(f"Face images: {report['face_images']}")
+    print(f"Undecodable videos: {len(report['undecodable'])} {report['undecodable'][:3]}")
+    print(f"Videos with no face found: {len(report['no_face_found'])}")
+    print(f"AUC from file properties only: {report['properties_only_auc']}")
+    return 0
+
+
+def _video_eval(config: AppConfig, args: argparse.Namespace) -> int:
+    from mdd.data.ingest.faceforensics import UNSEEN_METHOD
+    from mdd.evaluation.video import evaluate_videos
+
+    for run_dir in args.run_dirs:
+        evaluate_videos(run_dir, UNSEEN_METHOD, seed=config.seed)
+        print((run_dir / "video_results.md").read_text(encoding="utf-8"))
+    return 0
+
+
+def _predict_video(args: argparse.Namespace) -> int:
+    from mdd.inference.video import FaceScorer, predict_video
+
+    scorer = FaceScorer(args.run)
+    print(f"\nScore: 0 = real, 1 = fake. Threshold: {scorer.threshold:.3f}\n")
+    for path in args.videos:
+        item = predict_video(path, scorer)
+        score = "  -  " if item.score is None else f"{item.score:.3f}"
+        print(f"{score}  {item.verdict:<13} {path.name}  (faces: {item.faces})")
+        if item.note:
+            print(f"       {item.note}")
+    return 0
+
+
 def _predict(config: AppConfig, args: argparse.Namespace) -> int:
     from mdd.inference.image import predict_images
 
@@ -317,7 +361,7 @@ def _predict(config: AppConfig, args: argparse.Namespace) -> int:
         score = "  -  " if item.score is None else f"{item.score:.3f}"
         print(f"{score}  {item.verdict:<13} {item.path.name}")
         for warning in item.warnings:
-            print(f"       warning: {warning}")
+            print(f"       note: {warning}")
     return 0
 
 
@@ -395,7 +439,7 @@ def _build_parser() -> argparse.ArgumentParser:
     )
 
     features = commands.add_parser("features", help="extract frozen CLIP features once")
-    features.add_argument("dataset", choices=sorted(INGESTERS))
+    features.add_argument("dataset", choices=FEATURE_DATASETS)
     features.add_argument("--model", default="clip_vitl14", choices=["clip_vitl14"])
     features.add_argument("--data-config", type=Path, default=DEFAULT_DATA_CONFIG)
     features.add_argument("--batch-size", type=int, default=64)
@@ -407,7 +451,7 @@ def _build_parser() -> argparse.ArgumentParser:
     )
 
     probe = commands.add_parser("probe", help="fit a linear classifier on saved features")
-    probe.add_argument("dataset", choices=sorted(INGESTERS))
+    probe.add_argument("dataset", choices=FEATURE_DATASETS)
     probe.add_argument("--model", default="clip_vitl14", choices=["clip_vitl14"])
     probe.add_argument("--holdout-family", action="append")
     probe.add_argument(
@@ -434,6 +478,19 @@ def _build_parser() -> argparse.ArgumentParser:
     v2.add_argument("--old-run", type=Path, required=True, help="v1 probe run, to compare with")
     v2.add_argument("--limit", type=int, default=4000, help="most images to use per source file")
     v2.add_argument("--workers", type=int, default=3)
+
+    faces = commands.add_parser("faces", help="crop faces from FaceForensics++ videos")
+    faces.add_argument("--ff-dir", type=Path, required=True)
+    faces.add_argument("--frames", type=int, default=8, help="frames per video")
+    faces.add_argument("--train-fakes-per-method", type=int, default=360)
+    faces.add_argument("--workers", type=int, default=DEFAULT_WORKERS)
+
+    video_eval = commands.add_parser("video-eval", help="per-video results for face runs")
+    video_eval.add_argument("run_dirs", type=Path, nargs="+")
+
+    predict_video = commands.add_parser("predict-video", help="score your own videos")
+    predict_video.add_argument("videos", type=Path, nargs="+")
+    predict_video.add_argument("--run", type=Path, required=True)
 
     predict = commands.add_parser("predict", help="score your own image files")
     predict.add_argument("images", type=Path, nargs="+", help="image files or folders")
@@ -476,6 +533,12 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _compare(args)
         if args.command == "image-v2":
             return _image_v2(config, args)
+        if args.command == "faces":
+            return _faces(config, args)
+        if args.command == "video-eval":
+            return _video_eval(config, args)
+        if args.command == "predict-video":
+            return _predict_video(args)
         if args.command == "predict":
             return _predict(config, args)
         if args.command == "robustness":

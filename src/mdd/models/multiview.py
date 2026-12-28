@@ -57,6 +57,11 @@ OPENFAKE_ROLES = {
     "core/test": "openfake_test",
     "reddit/test": "reddit_test",
 }
+# Extra training fakes from OpenFake's Civitai supplement: only these recent
+# generators, which the main files hardly contain. It has no real photos.
+SUPPLEMENT_GLOB = "supplement/civitai/*/*.parquet"
+RECENT_GENERATORS = ("chatgpt", "nano banana", "grok", "seedream")
+MAX_NSFW_SCORE = 0.5
 PROPERTY_FEATURES = ["shorter_side", "aspect_ratio", "is_jpeg"]
 Array = NDArray[Any]
 
@@ -69,6 +74,7 @@ class Source:
     role: str
     shard: Path | None = None
     rows: tuple[tuple[str, str, str, str], ...] = ()  # id, path, label, generator
+    only: tuple[str, ...] = ()  # keep only generators whose name contains one of these
 
 
 def find_sources(openfake_dir: Path, paths: StagePaths, seed: int, limit: int) -> list[Source]:
@@ -77,6 +83,10 @@ def find_sources(openfake_dir: Path, paths: StagePaths, seed: int, limit: int) -
         parent, prefix = folder.split("/")
         for shard in sorted((openfake_dir / parent).glob(f"{prefix}-*.parquet")):
             sources.append(Source(f"openfake.{parent}-{shard.stem}", role, shard=shard))
+    for shard in sorted(openfake_dir.glob(SUPPLEMENT_GLOB)):
+        sources.append(
+            Source(f"openfake.{shard.stem}", "train", shard=shard, only=RECENT_GENERATORS)
+        )
     roles = {s.role for s in sources}
     missing = {"train", "openfake_test"} - roles
     if missing:
@@ -105,9 +115,21 @@ def find_sources(openfake_dir: Path, paths: StagePaths, seed: int, limit: int) -
     return sources
 
 
-def _iter_shard(shard: Path, worker: int, workers: int) -> Iterator[tuple[str, bytes, str, str]]:
+def _wanted(item: dict[str, Any], only: tuple[str, ...]) -> bool:
+    if not only:
+        return True
+    name = str(item["model"]).lower()
+    return any(part in name for part in only) and (item.get("nsfw_score") or 0) < MAX_NSFW_SCORE
+
+
+def _iter_shard(
+    shard: Path, worker: int, workers: int, only: tuple[str, ...] = ()
+) -> Iterator[tuple[str, bytes, str, str]]:
     """Rows of one OpenFake file. Workers share row groups, or rows if there are few."""
     parquet = pq.ParquetFile(shard, pre_buffer=False, buffer_size=1 << 20)
+    columns = ["image", "label", "model"]
+    if only and "nsfw_score" in parquet.schema_arrow.names:
+        columns.append("nsfw_score")
     groups = parquet.num_row_groups
     by_group = groups >= workers
     offset = 0
@@ -115,11 +137,9 @@ def _iter_shard(shard: Path, worker: int, workers: int) -> Iterator[tuple[str, b
         count = parquet.metadata.row_group(group).num_rows
         if not by_group or group % workers == worker:
             row = offset
-            for batch in parquet.iter_batches(
-                batch_size=16, row_groups=[group], columns=["image", "label", "model"]
-            ):
+            for batch in parquet.iter_batches(batch_size=16, row_groups=[group], columns=columns):
                 for item in batch.to_pylist():
-                    if by_group or row % workers == worker:
+                    if (by_group or row % workers == worker) and _wanted(item, only):
                         image = item["image"]
                         data = image["bytes"] if isinstance(image, dict) else image
                         yield f"{shard.stem}/{row}", data, item["label"], item["model"]
@@ -135,7 +155,7 @@ class ViewDataset(IterableDataset):  # type: ignore[misc]
 
     def _items(self, worker: int, workers: int) -> Iterator[tuple[str, bytes, str, str]]:
         if self.source.shard is not None:
-            yield from _iter_shard(self.source.shard, worker, workers)
+            yield from _iter_shard(self.source.shard, worker, workers, self.source.only)
             return
         for sample_id, path, label, generator in self.source.rows[worker::workers]:
             yield sample_id, Path(path).read_bytes(), label, generator
@@ -451,6 +471,24 @@ def train_detector(
             "inconclusive_share": round(float((d["sharpness"] < min_sharpness).mean()), 4),
             "generators": generators,
         }
+    # Recent generators are checked on validation images, which training never saw,
+    # but which did help to choose the settings. This is weaker evidence than a test.
+    x_clean = pool["clean"][val].astype(np.float32)
+    val_scores, val_names = detector.score(x_clean), pool["generator"][val]
+    val_real = y[val] == 0
+    recent = {}
+    for name in sorted(set(val_names[~val_real].tolist())):
+        mine = val_names == name
+        text = name.lower().replace("-", " ")
+        if mine.sum() >= 10 and any(p in text for p in (*RECENT_GENERATORS, "gpt image")):
+            recent[name] = {
+                "images": int(mine.sum()),
+                "detected": round(float((val_scores[mine] >= threshold).mean()), 3),
+            }
+    results["validation_recent_generators"] = recent
+    results["validation_real_called_fake"] = round(
+        float((val_scores[val_real] >= threshold).mean()), 3
+    )
     write_json(results, run_dir / "results.json")
     write_json({"git": git_state(project_root)}, run_dir / "metadata.json")
     write_text(to_markdown(results), run_dir / "results.md")
@@ -481,6 +519,12 @@ def to_markdown(results: dict[str, Any]) -> str:
         lines.append(
             f"| {role} | {test['properties_only_auc']} | {test['inconclusive_share']:.1%} |"
         )
+    if results["validation_recent_generators"]:
+        lines += ["", "## Recent generators, on validation images (weaker evidence)", ""]
+        lines += ["| Generator | Images | Detected |", "|---|---|---|"]
+        for name, r in results["validation_recent_generators"].items():
+            lines.append(f"| {name} | {r['images']} | {r['detected']:.1%} |")
+        lines += ["", f"Real called fake: {results['validation_real_called_fake']:.1%}"]
     for role, test in results["tests"].items():
         lines += ["", f"## {role}: AUC per generator", ""]
         lines += ["| Generator | Fakes | In training | Old | New |", "|---|---|---|---|---|"]

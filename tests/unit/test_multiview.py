@@ -54,6 +54,26 @@ def test_extract_train_and_predict(
     leaked = encode_image("JPEG", (260, 240), seed=5000)  # also the first test image
     write_openfake(openfake / "core" / "validation-0.parquet", 1000, 60, [leaked, b"broken"])
     write_openfake(openfake / "core" / "test-0.parquet", 5000, 70)
+    supplement = openfake / "supplement/civitai/2026-11/supplement_civitai-0.parquet"
+    supplement.parent.mkdir(parents=True)
+    names = ["ChatGPT Images", "Google's Nano Banana", "Krea 2 Turbo"]
+    pq.write_table(
+        pa.Table.from_pylist(
+            [
+                {
+                    "image": {
+                        "bytes": encode_image("JPEG", (240, 240), seed=9000 + i),
+                        "path": None,
+                    },
+                    "label": "fake",
+                    "model": names[i % 3],
+                    "nsfw_score": 0.9 if i < 3 else 0.0,
+                }
+                for i in range(90)
+            ]
+        ),
+        supplement,
+    )
     old = tmp_path / "old"
     old.mkdir()
     np.savez(
@@ -72,6 +92,12 @@ def test_extract_train_and_predict(
         assert len(cached["id"]) == 61  # the broken file is skipped
         assert cached["clean"].shape == (61, 2, 8)
 
+    extra = next(f for f in files if "civitai" in f.name)
+    with np.load(extra) as cached:
+        # Krea and the images with a high NSFW score are left out.
+        assert set(cached["generator"].tolist()) == set(names[:2])
+        assert len(cached["id"]) == 58
+
     run_dir, results = multiview.train_detector(files, old, tmp_path / "runs", 0, tmp_path, 20)
     assert results["samples"]["near_copies_removed"] >= 1
     assert set(results["tests"]) == {"openfake_test", "tiny_test"}
@@ -82,6 +108,10 @@ def test_extract_train_and_predict(
     photo = tmp_path / "photo.jpg"
     photo.write_bytes(leaked)
     predictions, _ = predict_images([photo], run_dir, tmp_path, small_clip)
+    tagged = tmp_path / "tagged.jpg"
+    tagged.write_bytes(leaked + b"..digitalsourcetype/trainedAlgorithmicMedia")
+    marked, _ = predict_images([tagged], run_dir, tmp_path, small_clip)
+    assert marked[0].verdict == "AI-GENERATED" and "metadata" in marked[0].warnings[0]
     with np.load(files[1]) as cached:
         row = cached["id"].tolist().index("test-0/0")
         stored = cached["clean"][row : row + 1].astype(np.float32)

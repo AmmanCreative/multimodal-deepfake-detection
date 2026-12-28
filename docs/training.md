@@ -131,6 +131,15 @@ Version 2 keeps CLIP frozen and changes three things:
 - **Blur check:** images less sharp than 99% of validation images are reported
   as inconclusive by `mdd predict`.
 
+Any OpenFake `supplement/civitai` files present add training fakes from ChatGPT
+Images, Nano Banana, Grok and Seedream. That source has no real photos, so the
+model could learn the source instead of the generator: watch the false alarms on
+the Reddit test. Images with a high NSFW score are skipped.
+
+`mdd predict` also reads the AI label that some tools write into their original
+files. If it is there, it decides the verdict. It is easy to remove and its
+signature is not checked, and it is never used in any measured result.
+
 Tests are OpenFake `core/test`, OpenFake `reddit/test` and Tiny GenImage test,
 each scored by both versions. Training images that nearly match a test image are
 removed. The table also shows how well image size and file format alone predict

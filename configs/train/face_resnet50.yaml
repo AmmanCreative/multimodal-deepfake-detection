@@ -1,0 +1,32 @@
+# Face-swap and reenactment detector: ResNet-50 fine-tuned on FaceForensics++ face
+# crops. Video scores are the mean over a video's crops ('mdd video-eval').
+
+name: face_resnet50
+dataset: faceforensics_pp
+
+model:
+  architecture: resnet50       # resnet18 or resnet50
+  pretrained: true             # ImageNet weights from torchvision
+
+data:
+  batch_size: 32
+  num_workers: 4               # parallel image decoding; lower it if RAM runs short
+  max_train_samples: null      # set a number for a quick test run
+  max_eval_samples: null
+  holdout_families: [faceshifter]  # appears only in test, so it is reported as unseen
+
+optimisation:
+  epochs: 5
+  learning_rate: 0.0001
+  weight_decay: 0.05
+  warmup_steps: 200
+  gradient_accumulation: 1     # effective batch = batch_size x this
+  mixed_precision: true
+  patience: 2                  # stop after this many epochs without a better val AUC
+
+evaluation:
+  bootstrap_resamples: 1000
+
+tracking:
+  wandb_project: multimodal-deepfake-detection
+  wandb_mode: online           # online, offline or disabled

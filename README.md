@@ -3,8 +3,9 @@
 Detects AI-generated and manipulated images, video and audio, with a focus on
 data quality and on testing against generators and datasets the models have not seen.
 
-**Status:** Phase 4 of 10, generalisation to unseen generators. Measured image
-results are in [docs/model_cards/](docs/model_cards/).
+**Status:** in development. Image detection is measured, video detection is being
+measured, and audio and the API come next. See [docs/model_cards/](docs/model_cards/)
+and [docs/video.md](docs/video.md).
 
 ## Quick start
 

@@ -39,6 +39,21 @@ class Prediction:
     warnings: tuple[str, ...] = ()
 
 
+def ai_marker(data: bytes) -> str | None:
+    """What the file's own metadata says about AI, if anything.
+
+    Looks for the IPTC 'digital source type' that some AI tools write into their
+    original files, often inside signed C2PA data. The signature is not checked.
+    Screenshots and most messaging apps remove it, so a missing marker proves nothing.
+    """
+    text = data.lower()
+    if b"compositewithtrainedalgorithmicmedia" in text:
+        return "AI-EDITED"
+    if b"trainedalgorithmicmedia" in text:
+        return "AI-GENERATED"
+    return None
+
+
 def find_images(inputs: list[Path]) -> list[Path]:
     """Expand folders to the image files directly inside them."""
     files: list[Path] = []
@@ -64,6 +79,15 @@ def size_warnings(info: ImageInfo) -> tuple[str, ...]:
     if side < MIN_TRAINED_SIDE:
         return (f"{info.width}x{info.height} is smaller than the training images",)
     return ()
+
+
+def _apply_marker(item: Prediction) -> Prediction:
+    """The file's own AI label decides the verdict; the model's score stays visible."""
+    marker = ai_marker(item.path.read_bytes())
+    if marker is None:
+        return item
+    note = f"the file's metadata says {marker}; the model alone said {item.verdict}"
+    return Prediction(item.path, item.score, marker, (note, *item.warnings))
 
 
 def _predict_multiview(
@@ -98,7 +122,8 @@ def predict_images(
 ) -> tuple[list[Prediction], float]:
     """Return one prediction per file, in input order, and the frozen threshold."""
     if (run_dir / "detector.npz").exists():
-        return _predict_multiview(find_images(inputs), run_dir, loader_fn)
+        predictions, limit = _predict_multiview(find_images(inputs), run_dir, loader_fn)
+        return [_apply_marker(p) for p in predictions], limit
     probe_file = run_dir / "probe.npz"
     if not probe_file.exists():
         raise PredictionError(f"No probe.npz in {run_dir}; give a run made by 'mdd probe'")
